@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Virtual environments and test/build output
+.venv/
+venv/
+.pytest_cache/
+build/
+dist/
+
+# Generated default application database only; keep scientific datasets trackable.
+/astrosolver.db
+/astrosolver.db-shm
+/astrosolver.db-wal
