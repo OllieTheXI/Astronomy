@@ -9,5 +9,63 @@
   {"concept_name": "Type Ia supernova", "source_citation": "NASA Technical Reports Server: The Rise of SN 2014J in the Nearby Galaxy M 82", "source_role": "example"},
   {"concept_name": "Gravitational wave", "source_citation": "LIGO Scientific Collaboration et al., GW170817: Observation of Gravitational Waves from a Binary Neutron Star Inspiral", "source_role": "observation"},
   {"concept_name": "Ring galaxy", "source_citation": "ESA/Webb: Webb Captures Stellar Gymnastics in the Cartwheel Galaxy", "source_role": "example"},
-  {"concept_name": "Galaxy distance", "source_citation": "OpenStax, Astronomy 2e, Section 19.2: Surveying the Stars", "source_role": "method"}
+  {"concept_name": "Galaxy distance", "source_citation": "OpenStax, Astronomy 2e, Section 19.2: Surveying the Stars", "source_role": "method"},
+  {
+    "concept_name": "Stellar spectroscopy",
+    "source_citation": "NASA, Types of Spectra: Continuous, Emission, and Absorption",
+    "source_role": "definition",
+    "section": "Continuous, absorption, and emission spectra"
+  },
+  {
+    "concept_name": "Stellar chemical composition",
+    "source_citation": "NASA, Types of Spectra: Continuous, Emission, and Absorption",
+    "source_role": "method",
+    "section": "Absorption Spectrum"
+  },
+  {
+    "concept_name": "Hertzsprung-Russell diagram",
+    "source_citation": "OpenStax, Astronomy 2e, Section 18.4: The H-R Diagram",
+    "source_role": "definition",
+    "section": "Features of the H-R Diagram"
+  },
+  {
+    "concept_name": "Stellar evolution",
+    "source_citation": "OpenStax, Astronomy 2e, Section 21.2: The H-R Diagram and the Study of Stellar Evolution",
+    "source_role": "definition",
+    "section": "Evolutionary Tracks"
+  },
+  {
+    "concept_name": "Cepheid period-luminosity relation",
+    "source_citation": "Leavitt, H. S. 1912, Periods of 25 Variable Stars in the Small Magellanic Cloud, Harvard College Observatory Circular 173, 1-3",
+    "source_role": "primary_observation",
+    "page": "1"
+  },
+  {
+    "concept_name": "RR Lyrae variable",
+    "source_citation": "Groenewegen, M. A. T. 2024, Primary Period-Luminosity-Relation Calibrators in the Milky Way: Cepheids and RR Lyrae, Proceedings of the International Astronomical Union 18, 128-149",
+    "source_role": "review",
+    "page": "128-149"
+  },
+  {
+    "concept_name": "Type Ia supernova light-curve width-luminosity relation",
+    "source_citation": "Phillips, M. M. 1993, The Absolute Magnitudes of Type Ia Supernovae, The Astrophysical Journal Letters 413, L105",
+    "source_role": "primary_observation",
+    "page": "L105"
+  },
+  {
+    "concept_name": "Galaxy morphological classification",
+    "source_citation": "Hubble, E. P. 1926, Extragalactic Nebulae, The Astrophysical Journal 64, 321-369",
+    "source_role": "primary_study"
+  },
+  {
+    "concept_name": "Multiwavelength astronomy",
+    "source_citation": "NASA Goddard Space Flight Center, Imagine the Universe!: Multiwavelength Astronomy",
+    "source_role": "observational_method",
+    "section": "Multiwavelength Astronomy"
+  },
+  {
+    "concept_name": "Multi-messenger astronomy",
+    "source_citation": "Abbott et al. 2017, Multi-messenger Observations of a Binary Neutron Star Merger, The Astrophysical Journal Letters 848, L12",
+    "source_role": "primary_observation"
+  }
 ]

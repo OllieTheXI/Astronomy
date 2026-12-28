@@ -157,5 +157,53 @@
     "citation": "IAU 2012 Resolution B2: Re-definition of the astronomical unit of length",
     "url": "https://syrte.obspm.fr/iau/IAU_resolutions/IAUResol_2012_0.html",
     "published_year": 2012
+  },
+  {
+    "citation": "NASA, Types of Spectra: Continuous, Emission, and Absorption",
+    "url": "https://science.nasa.gov/asset/webb/types-of-spectra-continuous-emission-and-absorption/",
+    "published_year": 2021
+  },
+  {
+    "citation": "NASA Goddard Space Flight Center, Imagine the Universe!: Multiwavelength Astronomy",
+    "url": "https://imagine.gsfc.nasa.gov/science/toolbox/multiwavelength1.html",
+    "published_year": 2014
+  },
+  {
+    "citation": "OpenStax, Astronomy 2e, Section 18.4: The H-R Diagram",
+    "url": "https://openstax.org/books/astronomy-2e/pages/18-4-the-h-r-diagram",
+    "published_year": 2022
+  },
+  {
+    "citation": "OpenStax, Astronomy 2e, Section 21.2: The H-R Diagram and the Study of Stellar Evolution",
+    "url": "https://openstax.org/books/astronomy-2e/pages/21-2-the-h-r-diagram-and-the-study-of-stellar-evolution",
+    "published_year": 2022
+  },
+  {
+    "citation": "Leavitt, H. S. 1912, Periods of 25 Variable Stars in the Small Magellanic Cloud, Harvard College Observatory Circular 173, 1-3",
+    "url": "https://articles.adsabs.harvard.edu/pdf/1912HarCi.173....1L",
+    "published_year": 1912
+  },
+  {
+    "citation": "Hubble, E. P. 1926, Extragalactic Nebulae, The Astrophysical Journal 64, 321-369",
+    "url": "https://articles.adsabs.harvard.edu/pdf/1926ApJ....64..321H",
+    "doi": "10.1086/143018",
+    "published_year": 1926
+  },
+  {
+    "citation": "Phillips, M. M. 1993, The Absolute Magnitudes of Type Ia Supernovae, The Astrophysical Journal Letters 413, L105",
+    "url": "https://articles.adsabs.harvard.edu/pdf/1993ApJ...413L.105P",
+    "published_year": 1993
+  },
+  {
+    "citation": "Abbott et al. 2017, Multi-messenger Observations of a Binary Neutron Star Merger, The Astrophysical Journal Letters 848, L12",
+    "url": "https://iopscience.iop.org/article/10.3847/2041-8213/aa91c9",
+    "doi": "10.3847/2041-8213/aa91c9",
+    "published_year": 2017
+  },
+  {
+    "citation": "Groenewegen, M. A. T. 2024, Primary Period-Luminosity-Relation Calibrators in the Milky Way: Cepheids and RR Lyrae, Proceedings of the International Astronomical Union 18, 128-149",
+    "url": "https://doi.org/10.1017/S1743921323002995",
+    "doi": "10.1017/S1743921323002995",
+    "published_year": 2024
   }
 ]

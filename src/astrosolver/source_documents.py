@@ -4,9 +4,11 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 import hashlib
 import json
+import os
 from pathlib import Path, PurePosixPath
 import re
 import sqlite3
+import tempfile
 from typing import Any
 
 from astrosolver.db.repository import Repository
@@ -14,6 +16,12 @@ from astrosolver.db.repository import Repository
 _REUSE_STATUSES = {"unknown", "conditional", "permitted", "prohibited"}
 _WORD = re.compile(r"[^\W_]+", re.UNICODE)
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
+SOURCE_INDEXER_VERSION = "2"
+_SOURCE_SEARCH_CONFIG = {
+    "token_pattern": _WORD.pattern,
+    "fallback_excerpt_characters": 320,
+    "reuse_status": "permitted",
+}
 
 
 @dataclass(frozen=True)
@@ -378,6 +386,7 @@ def index_source_document(
                 document_key,
             ),
         )
+    _rebuild_source_page_cache(connection)
     return page_count
 
 
@@ -386,8 +395,9 @@ def search_source_text(
     query: str,
     *,
     limit: int = 20,
+    match_any: bool = False,
 ) -> tuple[SourceTextMatch, ...]:
-    """Search indexed pages with FTS5 or a deterministic parameterized fallback."""
+    """Search indexed pages for all terms or any term with a local fallback."""
     Repository(connection)
     if not isinstance(query, str):
         raise TypeError("source search query must be a string")
@@ -399,6 +409,8 @@ def search_source_text(
         or not 1 <= limit <= 100
     ):
         raise ValueError("source search limit must be between 1 and 100")
+    if not isinstance(match_any, bool):
+        raise TypeError("source search match_any must be a boolean")
     tokens = tuple(dict.fromkeys(_WORD.findall(query.casefold())))
     if len(tokens) > 32:
         raise ValueError("source search query is limited to 32 distinct terms")
@@ -409,8 +421,9 @@ def search_source_text(
         "SELECT 1 FROM sqlite_master WHERE type = ? AND name = ?",
         ("table", "source_page_fts"),
     ).fetchone() is not None
+    operator = " OR " if match_any else " AND "
     if has_fts:
-        fts_query = " AND ".join(f'"{token}"' for token in tokens)
+        fts_query = operator.join(f'"{token}"' for token in tokens)
         rows = connection.execute(
             """
             SELECT documents.document_key, sources.citation, documents.title,
@@ -432,7 +445,15 @@ def search_source_text(
             (fts_query, limit),
         ).fetchall()
     else:
-        conditions = " AND ".join(
+        cache = _load_source_page_cache(connection)
+        if cache is not None:
+            return _search_cached_pages(
+                cache,
+                tokens,
+                limit=limit,
+                match_any=match_any,
+            )
+        conditions = operator.join(
             "pages.page_text LIKE ? COLLATE NOCASE" for _ in tokens
         )
         patterns = tuple(f"%{token}%" for token in tokens)
@@ -453,6 +474,179 @@ def search_source_text(
             (*patterns, limit),
         ).fetchall()
     return tuple(SourceTextMatch(*row) for row in rows)
+
+
+def _source_page_cache_path(
+    connection: sqlite3.Connection,
+) -> Path | None:
+    row = connection.execute("PRAGMA database_list").fetchone()
+    if row is None or not row[2]:
+        return None
+    database_path = Path(row[2])
+    return database_path.with_name(database_path.name + ".source-index.json")
+
+
+def _source_page_cache_payload(
+    connection: sqlite3.Connection,
+) -> tuple[str, list[dict[str, Any]]]:
+    schema_rows = connection.execute(
+        """
+        SELECT type, name, sql FROM sqlite_master
+        WHERE name IN ('source_documents', 'source_pages')
+        ORDER BY type, name
+        """
+    ).fetchall()
+    rows = connection.execute(
+        """
+        SELECT documents.document_key, sources.citation, documents.title,
+               documents.filename, documents.canonical_url, pages.page_number,
+               pages.page_label, pages.section_locator, pages.page_text
+        FROM source_pages AS pages
+        JOIN source_documents AS documents
+          ON documents.document_key = pages.document_key
+        JOIN sources ON sources.source_id = documents.source_id
+        WHERE documents.reuse_status = 'permitted'
+        ORDER BY documents.document_key, pages.page_number
+        """
+    ).fetchall()
+    page_records = [
+        {
+            "document_key": row[0],
+            "citation": row[1],
+            "title": row[2],
+            "filename": row[3],
+            "canonical_url": row[4],
+            "page_number": row[5],
+            "page_label": row[6],
+            "section_locator": row[7],
+            "page_text": row[8],
+        }
+        for row in rows
+    ]
+    fingerprint_payload = {
+        "schema_version": connection.execute(
+            "PRAGMA user_version"
+        ).fetchone()[0],
+        "schema": schema_rows,
+        "search_config": _SOURCE_SEARCH_CONFIG,
+        "indexer_version": SOURCE_INDEXER_VERSION,
+        "pages": page_records,
+    }
+    fingerprint = hashlib.sha256(
+        json.dumps(
+            fingerprint_payload,
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode("utf-8")
+    ).hexdigest()
+    return fingerprint, page_records
+
+
+def _load_source_page_cache(
+    connection: sqlite3.Connection,
+) -> list[dict[str, Any]] | None:
+    cache_path = _source_page_cache_path(connection)
+    if cache_path is None:
+        return None
+    fingerprint, current_pages = _source_page_cache_payload(connection)
+    try:
+        payload = json.loads(cache_path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        payload = None
+    except json.JSONDecodeError:
+        payload = None
+    if (
+        isinstance(payload, dict)
+        and payload.get("format_version") == 1
+        and payload.get("fingerprint") == fingerprint
+        and payload.get("indexer_version") == SOURCE_INDEXER_VERSION
+        and payload.get("search_config") == _SOURCE_SEARCH_CONFIG
+        and payload.get("pages") == current_pages
+        and isinstance(payload.get("pages"), list)
+    ):
+        return payload["pages"]
+    _write_source_page_cache(cache_path, fingerprint, current_pages)
+    return current_pages
+
+
+def _rebuild_source_page_cache(connection: sqlite3.Connection) -> None:
+    cache_path = _source_page_cache_path(connection)
+    if cache_path is None:
+        return
+    fingerprint, pages = _source_page_cache_payload(connection)
+    _write_source_page_cache(cache_path, fingerprint, pages)
+
+
+def _write_source_page_cache(
+    cache_path: Path,
+    fingerprint: str,
+    pages: list[dict[str, Any]],
+) -> None:
+    cache_path.parent.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "format_version": 1,
+        "fingerprint": fingerprint,
+        "indexer_version": SOURCE_INDEXER_VERSION,
+        "search_config": _SOURCE_SEARCH_CONFIG,
+        "pages": pages,
+    }
+    temporary_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=cache_path.parent,
+            prefix=f".{cache_path.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as temporary:
+            temporary_path = Path(temporary.name)
+            json.dump(
+                payload,
+                temporary,
+                ensure_ascii=False,
+                sort_keys=True,
+                separators=(",", ":"),
+            )
+            temporary.flush()
+            os.fsync(temporary.fileno())
+        os.replace(temporary_path, cache_path)
+    finally:
+        if temporary_path is not None and temporary_path.exists():
+            temporary_path.unlink()
+
+
+def _search_cached_pages(
+    pages: list[dict[str, Any]],
+    tokens: tuple[str, ...],
+    *,
+    limit: int,
+    match_any: bool,
+) -> tuple[SourceTextMatch, ...]:
+    matches = []
+    for page in pages:
+        text = str(page["page_text"])
+        lowered = text.casefold()
+        found = tuple(token.casefold() in lowered for token in tokens)
+        if not (any(found) if match_any else all(found)):
+            continue
+        matches.append(
+            SourceTextMatch(
+                document_key=page["document_key"],
+                citation=page["citation"],
+                title=page["title"],
+                filename=page["filename"],
+                canonical_url=page["canonical_url"],
+                page_number=page["page_number"],
+                page_label=page["page_label"],
+                section_locator=page["section_locator"],
+                excerpt=text[: _SOURCE_SEARCH_CONFIG["fallback_excerpt_characters"]],
+            )
+        )
+        if len(matches) >= limit:
+            break
+    return tuple(matches)
 
 
 def sha256_file(path: str | Path) -> str:

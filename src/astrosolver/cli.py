@@ -5,6 +5,7 @@ from contextlib import closing
 from dataclasses import asdict
 import json
 from pathlib import Path
+import sqlite3
 import sysconfig
 from typing import Any, Iterable, Sequence
 
@@ -18,9 +19,19 @@ from astrosolver.analysis import (
     make_hr_diagram,
     render_svg,
 )
+from astrosolver.auditing import audit_database
 from astrosolver.application import AstroSolverService, ServiceResponse
 from astrosolver.application.service import generate_comparison_matrix
+from astrosolver.curation import (
+    CurationJournal,
+    journal_path_for_connection,
+)
 from astrosolver.db.setup import connect, initialize
+from astrosolver.evaluation import (
+    DEFAULT_BENCHMARK,
+    compare_ablations,
+    evaluate_benchmark,
+)
 from astrosolver.ingestion.seed_loader import load_seed_directory
 from astrosolver.math_engine import unit_engine
 from astrosolver.source_documents import (
@@ -84,6 +95,106 @@ def main(argv: Sequence[str] | None = None) -> int:
                     )
                 ]
             }
+        elif arguments.command == "audit":
+            journal_path = journal_path_for_connection(connection)
+            result = audit_database(
+                connection,
+                journal_path=str(journal_path) if journal_path else None,
+            )
+        elif arguments.command == "evaluate":
+            if arguments.ablation:
+                result = compare_ablations(connection, arguments.benchmark)
+            else:
+                result = evaluate_benchmark(
+                    connection,
+                    arguments.benchmark,
+                    mode=arguments.mode,
+                )
+        elif arguments.command == "gaps":
+            journal = _journal_for_connection(connection)
+            result = {
+                "unanswered_questions": [
+                    asdict(gap) for gap in journal.list_gaps()
+                ]
+            }
+        elif arguments.command == "resolve-gap":
+            journal = _journal_for_connection(connection)
+            event_id = journal.resolve_gap(
+                " ".join(arguments.query),
+                arguments.note,
+            )
+            result = {"status": "resolved", "event_id": event_id}
+        elif arguments.command == "reject-gap":
+            journal = _journal_for_connection(connection)
+            event_id = journal.reject_gap(
+                " ".join(arguments.query),
+                arguments.note,
+            )
+            result = {"status": "rejected", "event_id": event_id}
+        elif arguments.command == "feedback":
+            journal = _journal_for_connection(connection)
+            journal.record_feedback(
+                " ".join(arguments.query),
+                arguments.entity_type,
+                arguments.entity_name,
+                arguments.relevant,
+            )
+            result = {"status": "feedback_recorded"}
+        elif arguments.command == "approve-alias":
+            result = _approve_alias(
+                connection,
+                _journal_for_connection(connection),
+                arguments.concept,
+                arguments.term,
+            )
+        elif arguments.command == "reject-alias":
+            journal = _journal_for_connection(connection)
+            event_id = journal.reject_alias(
+                concept=arguments.concept,
+                term=arguments.term,
+                note=arguments.note,
+            )
+            result = {"status": "alias_rejected", "event_id": event_id}
+        elif arguments.command == "approve-claim":
+            result = _approve_claim(
+                connection,
+                _journal_for_connection(connection),
+                arguments.concept,
+                arguments.claim,
+                arguments.source_citation,
+                page=arguments.page,
+                chapter=arguments.chapter,
+                section=arguments.section,
+            )
+        elif arguments.command == "reject-claim":
+            journal = _journal_for_connection(connection)
+            event_id = journal.reject_claim(
+                subject=arguments.concept,
+                text=arguments.claim,
+                note=arguments.note,
+            )
+            result = {"status": "claim_rejected", "event_id": event_id}
+        elif arguments.command == "undo-curation":
+            journal = _journal_for_connection(connection)
+            result = _undo_curation(
+                connection,
+                journal,
+                arguments.event_id,
+                arguments.note,
+            )
+        elif arguments.command == "curation-log":
+            journal = _journal_for_connection(connection)
+            result = {"events": journal.audit_events()}
+        elif arguments.command == "approve-edge":
+            result = _approve_edge(
+                connection,
+                _journal_for_connection(connection),
+                arguments.concept,
+                arguments.related_concept,
+                arguments.relationship,
+                arguments.source_citation,
+                arguments.description,
+            )
         else:
             response = AstroSolverService(connection).answer(
                 " ".join(arguments.question),
@@ -114,6 +225,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                             else fact_intent.property_name
                         ),
                     )
+                    if response.qualitative_answer:
+                        Console().print(response.qualitative_answer)
                     print_comparison_table(matrix)
                     return 0
             else:
@@ -122,6 +235,14 @@ def main(argv: Sequence[str] | None = None) -> int:
                     if arguments.verbose
                     else _concise_response(response)
                 )
+                if response.solver_suggestion is not None:
+                    result["solver_suggestion"] = asdict(
+                        response.solver_suggestion
+                    )
+                if response.calculation_context is not None:
+                    result["calculation_context"] = (
+                        response.calculation_context
+                    )
     print(json.dumps(result, indent=2))
     return 0
 
@@ -176,6 +297,120 @@ def _argument_parser() -> argparse.ArgumentParser:
     )
     source_search.add_argument("query")
     source_search.add_argument("--limit", type=int, default=20)
+
+    commands.add_parser(
+        "audit",
+        help="audit graph integrity, citations, locators, and local curation",
+    )
+
+    evaluate = commands.add_parser(
+        "evaluate",
+        help="run the version-controlled retrieval benchmark",
+    )
+    evaluate.add_argument(
+        "--benchmark",
+        type=Path,
+        default=DEFAULT_BENCHMARK,
+        help="benchmark JSON path",
+    )
+    evaluate.add_argument(
+        "--mode",
+        choices=("lexical-only", "alias-fuzzy", "graph-boosted"),
+        default="graph-boosted",
+        help="retrieval mode to score (default: %(default)s)",
+    )
+    evaluate.add_argument(
+        "--ablation",
+        action="store_true",
+        help="compare lexical-only, alias+fuzzy, and graph-boosted modes",
+    )
+
+    commands.add_parser(
+        "gaps",
+        help="review grouped, unanswered local questions",
+    )
+    resolve_gap = commands.add_parser(
+        "resolve-gap",
+        help="mark an unanswered local question as reviewed",
+    )
+    resolve_gap.add_argument("query", nargs="+")
+    resolve_gap.add_argument("--note", required=True)
+    reject_gap = commands.add_parser(
+        "reject-gap",
+        help="reject an unanswered question as out of scope or unsuitable",
+    )
+    reject_gap.add_argument("query", nargs="+")
+    reject_gap.add_argument("--note", required=True)
+
+    feedback = commands.add_parser(
+        "feedback",
+        help="record explicit local relevance feedback for a result",
+    )
+    feedback.add_argument("query", nargs="+")
+    feedback.add_argument(
+        "--entity-type",
+        choices=("object", "concept", "equation"),
+        required=True,
+    )
+    feedback.add_argument("--entity-name", required=True)
+    relevance = feedback.add_mutually_exclusive_group(required=True)
+    relevance.add_argument("--relevant", dest="relevant", action="store_true")
+    relevance.add_argument("--not-relevant", dest="relevant", action="store_false")
+
+    approve_alias = commands.add_parser(
+        "approve-alias",
+        help="add a human-approved local concept alias",
+    )
+    approve_alias.add_argument("--concept", required=True)
+    approve_alias.add_argument("--term", required=True)
+
+    reject_alias = commands.add_parser(
+        "reject-alias",
+        help="record a rejected local concept alias",
+    )
+    reject_alias.add_argument("--concept", required=True)
+    reject_alias.add_argument("--term", required=True)
+    reject_alias.add_argument("--note", required=True)
+
+    approve_claim = commands.add_parser(
+        "approve-claim",
+        help="quarantine a human-approved, cited claim for a concept",
+    )
+    approve_claim.add_argument("--concept", required=True)
+    approve_claim.add_argument("--claim", required=True)
+    approve_claim.add_argument("--source-citation", required=True)
+    approve_claim.add_argument("--page")
+    approve_claim.add_argument("--chapter")
+    approve_claim.add_argument("--section")
+
+    reject_claim = commands.add_parser(
+        "reject-claim",
+        help="record a rejected local claim candidate",
+    )
+    reject_claim.add_argument("--concept", required=True)
+    reject_claim.add_argument("--claim", required=True)
+    reject_claim.add_argument("--note", required=True)
+
+    undo_curation = commands.add_parser(
+        "undo-curation",
+        help="append an undo event for an earlier curation action",
+    )
+    undo_curation.add_argument("event_id")
+    undo_curation.add_argument("--note", required=True)
+    commands.add_parser(
+        "curation-log",
+        help="list append-only local curation audit events",
+    )
+
+    approve_edge = commands.add_parser(
+        "approve-edge",
+        help="add a human-approved, cited concept relationship",
+    )
+    approve_edge.add_argument("--concept", required=True)
+    approve_edge.add_argument("--related-concept", required=True)
+    approve_edge.add_argument("--relationship", required=True)
+    approve_edge.add_argument("--source-citation", required=True)
+    approve_edge.add_argument("--description")
 
     ask = commands.add_parser(
         "ask",
@@ -236,6 +471,12 @@ def _concise_response(response: ServiceResponse) -> dict[str, Any]:
         return {
             "status": response.status,
             "answer": response.fact_lookup_answer,
+        }
+
+    if response.qualitative_answer is not None:
+        return {
+            "status": response.status,
+            "answer": response.qualitative_answer,
         }
 
     if response.calculation is not None:
@@ -457,6 +698,215 @@ def _write_output(
         )
     except OSError as error:
         parser.error(f"could not write output file {path}: {error}")
+
+
+def _journal_for_connection(
+    connection: sqlite3.Connection,
+) -> CurationJournal:
+    path = journal_path_for_connection(connection)
+    if path is None:
+        raise RuntimeError("curation commands require a file-backed database")
+    return CurationJournal(path)
+
+
+def _approve_alias(
+    connection: sqlite3.Connection,
+    journal: CurationJournal,
+    concept_name: str,
+    term: str,
+) -> dict[str, Any]:
+    if not term.strip():
+        raise ValueError("alias term must not be empty")
+    concept_id = _concept_id(connection, concept_name)
+    matches = connection.execute(
+        "SELECT concept_id FROM synonyms WHERE term = ? COLLATE NOCASE",
+        (term.strip(),),
+    ).fetchall()
+    if matches and any(row[0] != concept_id for row in matches):
+        raise ValueError(
+            f"alias {term!r} already maps to a different concept"
+        )
+    with connection:
+        cursor = connection.execute(
+            """
+            INSERT OR IGNORE INTO synonyms (concept_id, term)
+            VALUES (?, ?)
+            """,
+            (concept_id, term.strip()),
+        )
+        event_id = journal.record_approval(
+            "alias",
+            concept=concept_name,
+            term=term.strip(),
+            created=cursor.rowcount == 1,
+            human_approved=True,
+        )
+    return {
+        "status": "alias_approved",
+        "concept": concept_name,
+        "term": term,
+        "event_id": event_id,
+    }
+
+
+def _approve_claim(
+    connection: sqlite3.Connection,
+    journal: CurationJournal,
+    concept_name: str,
+    claim: str,
+    source_citation: str,
+    *,
+    page: str | None,
+    chapter: str | None,
+    section: str | None,
+) -> dict[str, Any]:
+    _concept_id(connection, concept_name)
+    source = connection.execute(
+        "SELECT url FROM sources WHERE citation = ? COLLATE NOCASE",
+        (source_citation,),
+    ).fetchone()
+    if source is None:
+        raise LookupError(f"source citation {source_citation!r} was not found")
+    event_id = journal.record_claim(
+        subject=concept_name,
+        text=claim,
+        source_citation=source_citation,
+        source_url=source[0],
+        page=page,
+        chapter=chapter,
+        section=section,
+    )
+    return {
+        "status": "claim_quarantined",
+        "concept": concept_name,
+        "verification_status": "unverified",
+        "source": source_citation,
+        "event_id": event_id,
+    }
+
+
+def _approve_edge(
+    connection: sqlite3.Connection,
+    journal: CurationJournal,
+    concept_name: str,
+    related_concept_name: str,
+    relationship: str,
+    source_citation: str,
+    description: str | None,
+) -> dict[str, Any]:
+    concept_id = _concept_id(connection, concept_name)
+    related_id = _concept_id(connection, related_concept_name)
+    if concept_id == related_id:
+        raise ValueError("a concept cannot have a relationship to itself")
+    source = connection.execute(
+        "SELECT source_id FROM sources WHERE citation = ? COLLATE NOCASE",
+        (source_citation,),
+    ).fetchone()
+    if source is None:
+        raise LookupError(f"source citation {source_citation!r} was not found")
+    existing = connection.execute(
+        """
+        SELECT 1 FROM concept_relationships
+        WHERE concept_id = ? AND related_concept_id = ?
+          AND relationship_type = ? COLLATE NOCASE AND source_id = ?
+        """,
+        (concept_id, related_id, relationship.strip(), source[0]),
+    ).fetchone()
+    with connection:
+        if existing is None:
+            connection.execute(
+                """
+                INSERT INTO concept_relationships (
+                    concept_id, related_concept_id, relationship_type,
+                    source_id, description
+                ) VALUES (?, ?, ?, ?, ?)
+                """,
+                (
+                    concept_id,
+                    related_id,
+                    relationship.strip(),
+                    source[0],
+                    description,
+                ),
+            )
+        event_id = journal.record_approval(
+            "edge",
+            concept=concept_name,
+            related_concept=related_concept_name,
+            relationship=relationship.strip(),
+            source_citation=source_citation,
+            human_approved=True,
+        )
+    return {
+        "status": "edge_approved",
+        "concept": concept_name,
+        "related_concept": related_concept_name,
+        "relationship": relationship.strip(),
+        "source": source_citation,
+        "event_id": event_id,
+    }
+
+
+def _undo_curation(
+    connection: sqlite3.Connection,
+    journal: CurationJournal,
+    event_id: str,
+    note: str,
+) -> dict[str, Any]:
+    if not note.strip():
+        raise ValueError("undo note must not be empty")
+    target = journal.get_event(event_id)
+    events = journal.audit_events()
+    if any(
+        event.get("event") == "undo"
+        and event.get("target_event_id") == event_id
+        for event in events
+    ):
+        raise ValueError(f"curation event {event_id!r} is already undone")
+    if (
+        target.get("event") == "approved_curation"
+        and target.get("action") == "alias"
+        and target.get("created") is True
+    ):
+        undone = {
+            event.get("target_event_id")
+            for event in events
+            if event.get("event") == "undo"
+        }
+        other_approvals = [
+            event
+            for event in events
+            if event.get("event") == "approved_curation"
+            and event.get("action") == "alias"
+            and event.get("concept") == target.get("concept")
+            and event.get("term") == target.get("term")
+            and event.get("event_id") != event_id
+            and event.get("event_id") not in undone
+        ]
+        if not other_approvals:
+            concept_id = _concept_id(
+                connection,
+                str(target.get("concept", "")),
+            )
+            with connection:
+                connection.execute(
+                    """
+                    DELETE FROM synonyms
+                    WHERE concept_id = ? AND term = ? COLLATE NOCASE
+                    """,
+                    (concept_id, target.get("term")),
+                )
+    return journal.undo_event(event_id, note)
+
+
+def _concept_id(connection: sqlite3.Connection, concept_name: str) -> int:
+    rows = connection.execute(
+        "SELECT concept_id FROM concepts WHERE name = ? COLLATE NOCASE",
+        (concept_name,),
+    ).fetchall()
+    if len(rows) != 1:
+        raise LookupError(f"concept {concept_name!r} was not found uniquely")
+    return rows[0][0]
 
 
 def _load_known_values(

@@ -1,0 +1,79 @@
+{
+  "version": 1,
+  "recall_k": 5,
+  "sources": {
+    "nasa-types-spectra": "NASA, Types of Spectra: Continuous, Emission, and Absorption",
+    "leavitt-1912": "Leavitt, H. S. 1912, Periods of 25 Variable Stars in the Small Magellanic Cloud, Harvard College Observatory Circular 173, 1-3",
+    "openstax-hr-diagram": "OpenStax, Astronomy 2e, Section 18.4: The H-R Diagram",
+    "openstax-stellar-evolution": "OpenStax, Astronomy 2e, Section 21.2: The H-R Diagram and the Study of Stellar Evolution"
+  },
+  "queries": [
+    {
+      "id": "spectroscopy-definition",
+      "category": "definition",
+      "query": "Define stellar spectroscopy.",
+      "expected_intents": ["define"],
+      "required_source_ids": ["nasa-types-spectra"],
+      "expected_locators": {
+        "nasa-types-spectra": {
+          "section": "Continuous, absorption, and emission spectra"
+        }
+      },
+      "abstain": false
+    },
+    {
+      "id": "spectroscopy-mechanism-hybrid",
+      "category": "mechanism_hybrid",
+      "query": "How does absorption spectroscopy reveal stellar chemical composition?",
+      "expected_intents": ["explain"],
+      "required_source_ids": ["nasa-types-spectra"],
+      "expected_locators": {
+        "nasa-types-spectra": {
+          "section": "Absorption Spectrum"
+        }
+      },
+      "abstain": false
+    },
+    {
+      "id": "cepheid-informal-typo",
+      "category": "informal_typo",
+      "query": "how do cephied stars relate period to brightness?",
+      "expected_intents": ["explain"],
+      "required_source_ids": ["leavitt-1912"],
+      "expected_locators": {
+        "leavitt-1912": {
+          "page": "1"
+        }
+      },
+      "abstain": false
+    },
+    {
+      "id": "hr-diagram-informal",
+      "category": "informal",
+      "query": "How does the H-R diagram show how stars change?",
+      "expected_intents": ["explain"],
+      "required_source_ids": [
+        "openstax-hr-diagram",
+        "openstax-stellar-evolution"
+      ],
+      "expected_locators": {
+        "openstax-hr-diagram": {
+          "section": "Features of the H-R Diagram"
+        },
+        "openstax-stellar-evolution": {
+          "section": "Evolutionary Tracks"
+        }
+      },
+      "abstain": false
+    },
+    {
+      "id": "black-hole-sound-trap",
+      "category": "out_of_scope",
+      "query": "What color is the sound inside a black hole?",
+      "expected_intents": [],
+      "required_source_ids": [],
+      "expected_locators": {},
+      "abstain": true
+    }
+  ]
+}

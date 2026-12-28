@@ -285,6 +285,7 @@ def test_cli_runs_fact_lookup_and_comparison_end_to_end(tmp_path, capsys):
         ]
     ) == 0
     comparison = capsys.readouterr().out
+    assert "Source-backed comparison notes:" in comparison
     assert "Andromeda Galaxy" in comparison
     assert "M82" in comparison
     assert "2.5e6" in comparison

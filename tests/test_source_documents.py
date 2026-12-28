@@ -177,15 +177,18 @@ def test_repository_manifest_registers_portable_metadata_and_is_idempotent(
     report = load_seed_directory(connection, ROOT / "data" / "seed")
     assert not report.rolled_back, report.invalid_records
     manifest_path = ROOT / "data" / "sources" / "manifest.json"
+    expected_documents = len(
+        json.loads(manifest_path.read_text(encoding="utf-8"))["documents"]
+    )
 
     first = register_source_manifest(connection, manifest_path)
     second = register_source_manifest(connection, manifest_path)
-    assert len(first.registered) == 4
-    assert len(first.metadata_only) == 4
-    assert len(second.unchanged) == 4
+    assert len(first.registered) == expected_documents
+    assert len(first.metadata_only) == expected_documents
+    assert len(second.unchanged) == expected_documents
     assert connection.execute(
         "SELECT COUNT(*) FROM source_documents"
-    ).fetchone() == (4,)
+    ).fetchone() == (expected_documents,)
     assert connection.execute(
         "SELECT COUNT(*) FROM sources WHERE url LIKE 'file:%'"
     ).fetchone() == (0,)
@@ -196,6 +199,10 @@ def test_repository_manifest_registers_portable_metadata_and_is_idempotent(
     ).fetchone()
     assert "Terzan 5" in dso[0]
     assert dso[1] == "unknown"
+    assert connection.execute(
+        "SELECT reuse_status FROM source_documents WHERE document_key = ?",
+        ("openstax-astronomy-2e-hr-diagram",),
+    ).fetchone() == ("conditional",)
 
 
 def test_manifest_validation_rejects_traversal_and_duplicate_keys(tmp_path):
@@ -291,6 +298,72 @@ def test_pdf_extraction_indexing_search_and_checksum_are_page_aware(
         "indexed",
         1,
     )
+
+
+def test_search_cache_rebuilds_atomically_when_database_content_changes(
+    tmp_path,
+):
+    database_path = tmp_path / "cache.db"
+    connection = connect(database_path)
+    try:
+        initialize(connection)
+        source_id = _insert_source(connection, "Cache source")
+        connection.execute(
+            """
+            INSERT INTO source_documents (
+                document_key, source_id, title, filename, license_id,
+                reuse_status, reuse_notes, page_count
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                "cache-doc",
+                source_id,
+                "Cache document",
+                "cache.pdf",
+                "CC0-1.0",
+                "permitted",
+                "Synthetic cache test",
+                1,
+            ),
+        )
+        connection.execute(
+            """
+            INSERT INTO source_pages (
+                document_key, page_number, section_locator, page_text
+            ) VALUES (?, ?, ?, ?)
+            """,
+            ("cache-doc", 1, "Overview", "Cepheid period relation"),
+        )
+        connection.commit()
+        for trigger in (
+            "source_pages_ai",
+            "source_pages_ad",
+            "source_pages_au",
+        ):
+            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
+        connection.execute("DROP TABLE IF EXISTS source_page_fts")
+        connection.commit()
+
+        first = search_source_text(connection, "Cepheid")
+        cache_path = database_path.with_name("cache.db.source-index.json")
+        initial = json.loads(cache_path.read_text(encoding="utf-8"))
+        assert first[0].citation == "Cache source"
+        assert initial["format_version"] == 1
+        assert initial["indexer_version"]
+
+        connection.execute(
+            "UPDATE source_pages SET page_text = ? WHERE document_key = ?",
+            ("RR Lyrae calibration", "cache-doc"),
+        )
+        connection.commit()
+        second = search_source_text(connection, "RR Lyrae")
+        rebuilt = json.loads(cache_path.read_text(encoding="utf-8"))
+
+        assert second[0].excerpt == "RR Lyrae calibration"
+        assert rebuilt["fingerprint"] != initial["fingerprint"]
+        assert not tuple(tmp_path.glob(".*.tmp"))
+    finally:
+        connection.close()
 
 
 def test_manifest_checksum_mismatch_is_rejected_without_registration(
@@ -413,6 +486,13 @@ def test_initialization_succeeds_when_sqlite_has_no_fts5(monkeypatch):
         matches = search_source_text(database, "fallback FTS5")
         assert len(matches) == 1
         assert matches[0].document_key == "no-fts-document"
+        any_term_matches = search_source_text(
+            database,
+            "astronomy fallback",
+            match_any=True,
+        )
+        assert len(any_term_matches) == 1
+        assert any_term_matches[0].document_key == "no-fts-document"
     finally:
         database.close()
 

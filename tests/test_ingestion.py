@@ -292,8 +292,8 @@ def test_science_seed_loads_distinct_sourced_objects_and_equations(connection):
     report = load_seed_directory(connection, "data/seed")
     assert not report.rolled_back
     assert not report.invalid_records
-    assert report.inserted["sources"] == 32
-    assert report.inserted["concepts"] == 28
+    assert report.inserted["sources"] == 41
+    assert report.inserted["concepts"] == 38
     assert report.inserted["astronomical_objects"] == 19
     assert report.inserted["equations"] == 19
     assert report.inserted["object_sources"] == 32

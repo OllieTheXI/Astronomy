@@ -1,17 +1,21 @@
 # Local source documents
 
-`manifest.json` is the portable registry for user-supplied source PDFs. It
-records stable document keys, bibliographic citations, relative file paths,
+`manifest.json` is the portable registry for source documents. It records
+stable document keys, bibliographic citations, optional relative file paths,
 SHA-256 checksums, license/reuse notes, extraction state, and available
-page/section locators. The manifest's extraction state is the initial state;
-the database records current indexing state.
+page/section locators. Records with a null relative path are metadata-only
+references; they do not mean the source file has been copied. The manifest's
+extraction state is the initial state; the database records current indexing
+state.
 
 The provided PDFs remain outside this repository. Their filenames and
 metadata are recorded, but no machine-specific absolute paths or document
 text are stored. The three study-guide PDFs have unverified reuse terms.
 OpenStax Astronomy 2e is licensed CC BY-NC-SA 4.0; its 163 MB local copy is
-not bundled. Check each document's license before copying it into this
-directory or indexing its text.
+not bundled. Newly registered NASA and journal references have unknown reuse
+status and remain metadata-only; no text or images from them are indexed.
+Check each document's license before copying it into this directory or
+indexing its text.
 
 To index a PDF when reuse is permitted:
 

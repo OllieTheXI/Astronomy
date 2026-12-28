@@ -17,14 +17,14 @@ readiness.
 | Topic | Status | Main gap |
 |---|---|---|
 | Stellar evolution, luminosity, blackbody radiation | Partial | Basic blackbody relations exist; no sourced lifecycle/track model or broad stellar-population library. |
-| Stellar classification, spectral features, chemical composition, spectroscopy | Missing | No vetted classification/line catalog or spectrum measurement workflow. |
-| H-R diagrams | Partial | CSV-to-SVG plotting works; no classification, isochrone fitting, or uncertainty analysis. |
-| Cepheid and RR Lyrae variables | Missing | No verified period-luminosity calibration or source-specific validity range. |
+| Stellar classification, spectral features, chemical composition, spectroscopy | Partial | Source-linked starter concepts exist; no vetted line catalog or spectrum measurement workflow. |
+| H-R diagrams | Partial | CSV-to-SVG plotting and source-linked concepts exist; no classification, isochrone fitting, or uncertainty analysis. |
+| Cepheid and RR Lyrae variables | Partial | Source-linked starter records exist; no verified period-luminosity calibration or source-specific validity range. |
 | Type Ia supernovae | Partial | A source-linked object/concept exists; no standardized distance/calibration workflow. |
 | Neutron stars, ULXs, gravitational waves | Partial | Some concepts and object records exist; no broad quantitative source catalog. |
 | Normal/starburst galaxies, morphology, populations, clusters, interactions | Partial | Limited object descriptions and associations; many requested properties and source locators are absent. |
-| Gamma-ray, X-ray, UV, optical, IR, radio data | Missing as analysis | No ingestion, plotting, or comparison pipeline for multi-band observations. |
-| Gravitational waves, neutrinos, cosmic rays | Missing as analysis | GW170817 is a sourced object; waveform, neutrino, and cosmic-ray datasets are not analyzed. |
+| Gamma-ray, X-ray, UV, optical, IR, radio data | Partial concepts; analysis missing | Multiwavelength concepts are sourced; no ingestion, plotting, or comparison pipeline for multi-band observations. |
+| Gravitational waves, neutrinos, cosmic rays | Partial concepts; analysis missing | GW170817 and multi-messenger concepts have source links; waveform, neutrino, and cosmic-ray datasets are not analyzed. |
 | Charts and graphs beyond H-R/time-series period estimate | Partial | No general graph or data-interpretation workflow. |
 
 ### B. Calculations
@@ -33,8 +33,8 @@ readiness.
 |---|---|
 | Parallax, distance modulus | Partial; distance modulus currently omits extinction. |
 | Spectroscopic parallax | Missing; no spectral-class absolute-magnitude calibration. |
-| Cepheid/RR Lyrae period-luminosity | Missing; no verified calibration coefficients or validity ranges. |
-| Type Ia supernova distance | Missing; no standardization/extinction workflow. |
+| Cepheid/RR Lyrae period-luminosity | Source-linked historical/review concepts only; no verified calibration coefficients or validity ranges. |
+| Type Ia supernova distance | Source-linked light-curve relation only; no standardization/extinction workflow. |
 | Tully-Fisher distance | Missing; no verified band/population calibration. |
 | Hubble's law | Partial; low-redshift linear relation only. |
 | Kepler's laws/orbital mechanics | Partial; Kepler's third law, circular speed, and vis-viva are seeded; first/second-law workflows are absent. |
@@ -114,14 +114,16 @@ speed, the vis-viva equation, free-fall timescale, galaxy rotation curves,
 pulsar characteristic age, and the virial theorem. The latter eight concepts
 were added from user-provided study guides and remain unverified.
 
-Not yet covered by a complete sourced concept library: stellar classification,
-spectral and luminosity classes, colors, absorption/emission spectra,
-spectral features, chemical composition, spectroscopy, H-R diagrams,
-main-sequence/giant/supergiant/white-dwarf populations, Cepheid and RR Lyrae
-variables, neutron-star fundamentals, elliptical/lenticular/irregular/normal
-galaxies, bulges/disks/arms/halos, stellar populations, globular clusters,
-star-formation rates, tidal disruption/tails/bridges, mergers, and rotation
-curves.
+Starter source-linked concepts now cover stellar spectroscopy and composition,
+the H-R diagram and stellar evolution, the historical Cepheid period-brightness
+result, RR Lyrae variables, the Type Ia light-curve width-luminosity relation,
+historical galaxy morphology, multiwavelength astronomy, and multi-messenger
+astronomy. Their records are marked partially verified; they do not supply
+empirical calibrations. A complete library is still missing spectral and
+luminosity-class catalogs, colors, spectral lines, stellar populations,
+globular clusters, neutron-star fundamentals, current galaxy morphology
+coverage, bulges/disks/arms/halos, star-formation rates, tidal
+disruption/tails/bridges, mergers, and rotation-curve datasets.
 
 ## Distance methods
 
@@ -130,10 +132,10 @@ curves.
 | Annual trigonometric parallax | Partially implemented; source-backed reciprocal parsec relation. |
 | Distance modulus | Partially implemented; extinction is explicitly excluded. |
 | Spectroscopic parallax | Not implemented. |
-| Cepheid period-luminosity relation | Not implemented; no calibration. |
-| RR Lyrae period-luminosity relation | Not implemented; no calibration. |
+| Cepheid period-luminosity relation | Source-linked historical relation only; no calibration. |
+| RR Lyrae period-luminosity relation | Source-linked review concept only; no calibration. |
 | Tully-Fisher relation | Not implemented; no calibration. |
-| Type Ia supernova distances | Not implemented; no standardization/calibration. |
+| Type Ia supernova distances | Not implemented; a light-curve relation is sourced, but no standardization/calibration workflow exists. |
 | Hubble's law | Partially implemented; a sourced linear recession-velocity relation is available. |
 
 ## Equations and calculations
@@ -188,13 +190,15 @@ implemented.
 
 ## Parser, retrieval, and service boundaries
 
-Implemented but limited: deterministic tokenization, explicit numeric/unit
-extraction, object/concept/synonym/equation matching, ambiguity reporting,
-local source-linked record retrieval, and an application workflow. Extracted
+Implemented but limited: deterministic multi-label intent cues, explicit
+numeric/unit extraction, BM25/TF-IDF and character n-gram record ranking,
+object/concept/synonym/equation matching, bounded sourced-graph context and
+rule inference, explicit abstention, a local unanswered-question queue, and
+human-approved curation/relevance feedback. Every derived taxonomy inference
+requires two cited premises; graph traversal is capped at two hops. Extracted
 quantities are not automatically assigned to variables; callers must supply
 symbol-keyed values for a calculation. The parser is not general natural
-language understanding. A local CLI exposes database initialization, seed
-loading, retrieval/calculation, H-R SVG output, and period estimation.
+language understanding or a trained model.
 
 ## Verification
 

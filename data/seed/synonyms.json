@@ -90,5 +90,53 @@
   {
     "concept_name": "Astronomical unit",
     "term": "average Earth-Sun distance"
+  },
+  {
+    "concept_name": "Stellar spectroscopy",
+    "term": "spectral analysis"
+  },
+  {
+    "concept_name": "Stellar spectroscopy",
+    "term": "stellar spectra"
+  },
+  {
+    "concept_name": "Stellar chemical composition",
+    "term": "stellar abundance"
+  },
+  {
+    "concept_name": "Hertzsprung-Russell diagram",
+    "term": "H-R diagram"
+  },
+  {
+    "concept_name": "Hertzsprung-Russell diagram",
+    "term": "Hertzsprung Russell diagram"
+  },
+  {
+    "concept_name": "Hertzsprung-Russell diagram",
+    "term": "HR diagram"
+  },
+  {
+    "concept_name": "Cepheid period-luminosity relation",
+    "term": "Cepheid period brightness relation"
+  },
+  {
+    "concept_name": "RR Lyrae variable",
+    "term": "RR Lyrae stars"
+  },
+  {
+    "concept_name": "Type Ia supernova light-curve width-luminosity relation",
+    "term": "Phillips relation"
+  },
+  {
+    "concept_name": "Galaxy morphological classification",
+    "term": "galaxy morphology"
+  },
+  {
+    "concept_name": "Multiwavelength astronomy",
+    "term": "multi-wavelength observations"
+  },
+  {
+    "concept_name": "Multi-messenger astronomy",
+    "term": "multimessenger astronomy"
   }
 ]

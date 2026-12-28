@@ -222,5 +222,85 @@
     "detailed_explanation": "The International Astronomical Union defines the astronomical unit as exactly 149,597,870,700 m. It is a useful nominal scale for the Earth-Sun distance, not a claim that the instantaneous separation remains constant.",
     "verification_status": "verified",
     "source_citation": "IAU 2012 Resolution B2: Re-definition of the astronomical unit of length"
+  },
+  {
+    "name": "Stellar spectroscopy",
+    "category": "spectroscopy",
+    "description": "The analysis of wavelength-dependent light from stars and other astronomical sources.",
+    "detailed_explanation": "A stellar spectrum can provide evidence about the source's temperature and about the elements or compounds that absorb or emit particular wavelengths. Spectral interpretation depends on the observed features and the physical conditions of the emitting or intervening material.",
+    "verification_status": "partially_verified",
+    "source_citation": "NASA, Types of Spectra: Continuous, Emission, and Absorption"
+  },
+  {
+    "name": "Stellar chemical composition",
+    "category": "stellar_astrophysics",
+    "description": "The elements and compounds present in stellar material, inferred in part from wavelength-specific spectral features.",
+    "detailed_explanation": "Absorption wavelengths depend on the material through which starlight passes; emission features likewise depend on the emitting material and its physical conditions.",
+    "verification_status": "partially_verified",
+    "source_citation": "NASA, Types of Spectra: Continuous, Emission, and Absorption"
+  },
+  {
+    "name": "Hertzsprung-Russell diagram",
+    "category": "stellar_astrophysics",
+    "description": "A diagram that compares stellar luminosity with surface temperature or spectral class.",
+    "detailed_explanation": "Stars occupy structured regions rather than being distributed uniformly; the main sequence, giants, and white dwarfs appear in characteristic regions. The diagram is descriptive and is not by itself a complete evolutionary model.",
+    "verification_status": "partially_verified",
+    "source_citation": "OpenStax, Astronomy 2e, Section 18.4: The H-R Diagram"
+  },
+  {
+    "name": "Stellar evolution",
+    "category": "stellar_astrophysics",
+    "description": "Changes in a star's physical properties over time.",
+    "detailed_explanation": "As a star evolves, its luminosity and surface temperature can change, shifting its position on an H-R diagram. Evolutionary tracks are model-based representations and inherit the assumptions and limitations of those models.",
+    "verification_status": "partially_verified",
+    "source_citation": "OpenStax, Astronomy 2e, Section 21.2: The H-R Diagram and the Study of Stellar Evolution"
+  },
+  {
+    "name": "Cepheid period-luminosity relation",
+    "category": "variable_stars",
+    "description": "An observed relation between variability period and brightness for Cepheid-like variable stars.",
+    "detailed_explanation": "Leavitt reported a simple relation between period and brightness for 25 variables in the Small Magellanic Cloud. That historical result is evidence for a period-brightness relation in that sample; it is not itself a modern calibrated distance relation.",
+    "verification_status": "partially_verified",
+    "source_citation": "Leavitt, H. S. 1912, Periods of 25 Variable Stars in the Small Magellanic Cloud, Harvard College Observatory Circular 173, 1-3"
+  },
+  {
+    "name": "RR Lyrae variable",
+    "category": "variable_stars",
+    "description": "A class of pulsating variable stars used in studies of stellar populations and distance indicators.",
+    "detailed_explanation": "Period-luminosity calibrations for RR Lyrae stars depend on calibration data and observational choices; this record does not provide coefficients or a distance estimate.",
+    "verification_status": "partially_verified",
+    "source_citation": "Groenewegen, M. A. T. 2024, Primary Period-Luminosity-Relation Calibrators in the Milky Way: Cepheids and RR Lyrae, Proceedings of the International Astronomical Union 18, 128-149"
+  },
+  {
+    "name": "Type Ia supernova light-curve width-luminosity relation",
+    "category": "stellar_explosions",
+    "description": "An empirical relation between Type Ia supernova peak absolute magnitude and the rate at which its light curve declines.",
+    "detailed_explanation": "Phillips' sample showed that peak absolute magnitudes are correlated with the early B-band decline rate. This relation does not make uncorrected Type Ia events identical candles; band, extinction, sample, and calibration details still matter.",
+    "verification_status": "partially_verified",
+    "source_citation": "Phillips, M. M. 1993, The Absolute Magnitudes of Type Ia Supernovae, The Astrophysical Journal Letters 413, L105"
+  },
+  {
+    "name": "Galaxy morphological classification",
+    "category": "galaxy_morphology",
+    "description": "Grouping galaxies by observed structural appearance.",
+    "detailed_explanation": "Hubble's 1926 study classified extragalactic nebulae from photographic image forms and described a sequence of regular forms alongside irregular objects. The historical scheme is not a physical evolutionary sequence.",
+    "verification_status": "partially_verified",
+    "source_citation": "Hubble, E. P. 1926, Extragalactic Nebulae, The Astrophysical Journal 64, 321-369"
+  },
+  {
+    "name": "Multiwavelength astronomy",
+    "category": "observational_astronomy",
+    "description": "Studying astronomical sources using observations in multiple electromagnetic wavelength bands.",
+    "detailed_explanation": "Different wavelength bands reveal different radiation from astronomical objects, and Earth's atmosphere blocks or weakens some bands. The interpretation must retain the instrument, wavelength, and observation context for each measurement.",
+    "verification_status": "partially_verified",
+    "source_citation": "NASA Goddard Space Flight Center, Imagine the Universe!: Multiwavelength Astronomy"
+  },
+  {
+    "name": "Multi-messenger astronomy",
+    "category": "observational_astronomy",
+    "description": "Combining observations carried by distinct physical messengers, such as gravitational waves and electromagnetic radiation.",
+    "detailed_explanation": "The GW170817 event was observed through gravitational waves and was associated with electromagnetic signals. A combined interpretation should preserve the separate measurement channels and their source-specific uncertainties.",
+    "verification_status": "partially_verified",
+    "source_citation": "Abbott et al. 2017, Multi-messenger Observations of a Binary Neutron Star Merger, The Astrophysical Journal Letters 848, L12"
   }
 ]

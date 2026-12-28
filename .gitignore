@@ -14,3 +14,7 @@ dist/
 /astrosolver.db
 /astrosolver.db-shm
 /astrosolver.db-wal
+
+# Local, user-generated curation data
+*.curation.jsonl
+*.source-index.json

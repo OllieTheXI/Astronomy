@@ -95,6 +95,23 @@ def test_parser_matches_concept_and_distance_equation_without_guessing_target(
     assert parsed.target_symbol is None
 
 
+@pytest.mark.parametrize(
+    "question",
+    (
+        "Why does stellar parallax measure distance?",
+        "How does stellar parallax work?",
+        "What causes a starburst galaxy to form?",
+    ),
+)
+def test_parser_classifies_qualitative_questions_as_explanations(
+    seeded_connection,
+    question,
+):
+    parsed = parse_question(seeded_connection, question)
+
+    assert parsed.intent == "explain"
+
+
 def test_parser_handles_host_and_component_names_without_prefix_false_match(
     seeded_connection,
 ):
@@ -134,6 +151,32 @@ def test_parser_returns_no_match_for_unknown_phrasing(seeded_connection):
     assert parsed.concept_matches == ()
     assert parsed.equation_matches == ()
     assert parsed.target_symbol is None
+
+
+def test_parser_fuzzy_matches_typos_and_keeps_stable_record_order(
+    seeded_connection,
+):
+    parsed = parse_question(seeded_connection, "Explain stellr paralax.")
+
+    assert parsed.concept_matches
+    assert parsed.concept_matches[0].name == "Stellar parallax"
+    assert parsed.concept_matches[0].score > 0
+
+
+def test_parser_returns_multiple_intent_labels_without_a_model(
+    seeded_connection,
+):
+    parsed = parse_question(
+        seeded_connection,
+        "Why does M82 brighten and how do its spectra compare?",
+    )
+
+    assert parsed.intent == "compare"
+    assert {label.name for label in parsed.intent_labels} >= {
+        "explain",
+        "compare",
+    }
+    assert all(0.0 <= label.confidence <= 1.0 for label in parsed.intent_labels)
 
 
 def test_parser_rejects_non_string_questions(seeded_connection):

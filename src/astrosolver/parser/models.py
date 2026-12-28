@@ -37,6 +37,7 @@ class ObjectMatch:
     primary_name: str
     object_type: str
     matched_text: str
+    score: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -45,15 +46,23 @@ class ConceptMatch:
     name: str
     matched_term: str
     verification_status: str
+    score: float = 0.0
 
 
 @dataclass(frozen=True)
 class EquationMatch:
     equation_id: int
     name: str
-    score: int
+    score: float
     matched_terms: tuple[str, ...]
     verification_status: str
+
+
+@dataclass(frozen=True)
+class IntentLabel:
+    name: str
+    confidence: float
+    matched_cues: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -79,6 +88,7 @@ class ParsedQuestion:
     fact_lookup_intent: FactLookupIntent = field(
         default_factory=lambda: FactLookupIntent([], "generic", False)
     )
+    intent_labels: tuple[IntentLabel, ...] = ()
 
     @property
     def object_names(self) -> list[str]:

@@ -1,0 +1,44 @@
+[
+  {
+    "concept_name": "Stellar spectroscopy",
+    "related_concept_name": "Stellar chemical composition",
+    "relationship_type": "informs",
+    "source_citation": "NASA, Types of Spectra: Continuous, Emission, and Absorption",
+    "description": "Spectral absorption features depend on the elements and compounds in the intervening material."
+  },
+  {
+    "concept_name": "Hertzsprung-Russell diagram",
+    "related_concept_name": "Stellar evolution",
+    "relationship_type": "tracks",
+    "source_citation": "OpenStax, Astronomy 2e, Section 21.2: The H-R Diagram and the Study of Stellar Evolution",
+    "description": "Changes in stellar luminosity and temperature trace changing positions on an H-R diagram."
+  },
+  {
+    "concept_name": "Stellar evolution",
+    "related_concept_name": "Hertzsprung-Russell diagram",
+    "relationship_type": "represented_by",
+    "source_citation": "OpenStax, Astronomy 2e, Section 21.2: The H-R Diagram and the Study of Stellar Evolution",
+    "description": "Evolutionary tracks represent modeled changes in stellar luminosity and surface temperature."
+  },
+  {
+    "concept_name": "Galaxy morphological classification",
+    "related_concept_name": "Spiral galaxy",
+    "relationship_type": "includes_historical_class",
+    "source_citation": "Hubble, E. P. 1926, Extragalactic Nebulae, The Astrophysical Journal 64, 321-369",
+    "description": "Hubble's historical photographic classification included spiral forms among the regular nebulae."
+  },
+  {
+    "concept_name": "Type Ia supernova light-curve width-luminosity relation",
+    "related_concept_name": "Type Ia supernova",
+    "relationship_type": "describes",
+    "source_citation": "Phillips, M. M. 1993, The Absolute Magnitudes of Type Ia Supernovae, The Astrophysical Journal Letters 413, L105",
+    "description": "The reported relation connects peak absolute magnitude with the rate of early B-band light-curve decline."
+  },
+  {
+    "concept_name": "Multi-messenger astronomy",
+    "related_concept_name": "Gravitational wave",
+    "relationship_type": "observes",
+    "source_citation": "Abbott et al. 2017, Multi-messenger Observations of a Binary Neutron Star Merger, The Astrophysical Journal Letters 848, L12",
+    "description": "GW170817 was observed in gravitational waves and associated with electromagnetic signals."
+  }
+]

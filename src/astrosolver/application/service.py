@@ -2,14 +2,43 @@
 
 from dataclasses import dataclass
 from collections.abc import Mapping, Sequence
+import re
 import sqlite3
+from pathlib import Path
 from typing import Any
 
+from astrosolver.curation import (
+    CurationJournal,
+    journal_path_for_connection,
+    synchronize_alias_approvals,
+)
 from astrosolver.math_engine.calculator import CalculationResult, calculate
 from astrosolver.math_engine.expression_parser import load_equation_definition
+from astrosolver.math_engine.unit_engine import convert as convert_unit
 from astrosolver.db.object_repository import ObjectRepository
-from astrosolver.parser import EquationMatch, FactLookupIntent
+from astrosolver.parser import EquationMatch, FactLookupIntent, ParsedQuestion
+from astrosolver.ranking import has_content_support
 from astrosolver.retrieval import KnowledgeResult, KnowledgeRetriever
+from astrosolver.source_documents import SourceTextMatch, search_source_text
+
+_QUALITATIVE_PROMPT = re.compile(
+    r"\b(?:why|describe|explain|define|"
+    r"how\s+(?:does|do|can|is|are)|"
+    r"what\s+(?:\w+\s+)?(?:is|are|causes|happens|makes)|"
+    r"compare|contrast|difference|versus|vs\.?)\b"
+)
+_QUALITATIVE_STOP_WORDS = frozenset(
+    {
+        "a", "about", "after", "all", "also", "an", "and", "are", "as",
+        "at", "be", "because", "been", "before", "being", "but", "by",
+        "can", "could", "did", "do", "does", "during", "for", "from",
+        "has", "have", "how", "if", "in", "into", "is", "it", "its",
+        "may", "might", "of", "on", "or", "our", "should", "so", "than",
+        "that", "the", "their", "these", "this", "those", "through", "to",
+        "under", "was", "were", "what", "when", "where", "which", "who",
+        "why", "will", "with", "would",
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -19,13 +48,44 @@ class ServiceResponse:
     calculation: CalculationResult | None = None
     clarification_prompt: str | None = None
     fact_lookup_answer: str | None = None
+    qualitative_answer: str | None = None
+    calculation_context: str | None = None
+    solver_suggestion: "SolverSuggestion | None" = None
+
+
+@dataclass(frozen=True)
+class SolverSuggestion:
+    equation_id: int
+    equation_name: str
+    formula: str
+    verification_status: str
+    known_values: dict[str, dict[str, str]]
+    target_symbols: tuple[str, ...]
+    notes: tuple[str, ...]
 
 
 class AstroSolverService:
     """Coordinate deterministic retrieval and explicitly parameterized math."""
 
-    def __init__(self, connection: sqlite3.Connection) -> None:
+    def __init__(
+        self,
+        connection: sqlite3.Connection,
+        *,
+        journal_path: str | Path | None = None,
+    ) -> None:
         self._connection = connection
+        self._journal_path = (
+            Path(journal_path)
+            if journal_path is not None
+            else journal_path_for_connection(connection)
+        )
+        self._journal = (
+            CurationJournal(self._journal_path)
+            if self._journal_path is not None
+            else None
+        )
+        if self._journal is not None:
+            synchronize_alias_approvals(connection, self._journal)
 
     def answer(
         self,
@@ -36,7 +96,35 @@ class AstroSolverService:
         equation_id: int | None = None,
         allow_unverified: bool = False,
     ) -> ServiceResponse:
-        knowledge = KnowledgeRetriever(self._connection).retrieve(question)
+        response = self._answer(
+            question,
+            known_values=known_values,
+            target_variable=target_variable,
+            equation_id=equation_id,
+            allow_unverified=allow_unverified,
+        )
+        reason = self._gap_reason(response)
+        if self._journal is not None and reason is not None:
+            self._journal.record_gap(question, reason)
+        return response
+
+    def _answer(
+        self,
+        question: str,
+        *,
+        known_values: dict[str, Any] | None = None,
+        target_variable: str | None = None,
+        equation_id: int | None = None,
+        allow_unverified: bool = False,
+    ) -> ServiceResponse:
+        knowledge = KnowledgeRetriever(
+            self._connection,
+            journal_path=(
+                str(self._journal_path)
+                if self._journal_path is not None
+                else None
+            ),
+        ).retrieve(question)
         parsed = knowledge.parsed_question
         fact_intent = parsed.fact_lookup_intent
         explicit_calculation_inputs = (
@@ -47,7 +135,14 @@ class AstroSolverService:
         if fact_intent.is_comparison and not (
             parsed.intent == "calculate" and explicit_calculation_inputs
         ):
-            return ServiceResponse(status="comparison", knowledge=knowledge)
+            return ServiceResponse(
+                status="comparison",
+                knowledge=knowledge,
+                qualitative_answer=_build_qualitative_answer(
+                    knowledge,
+                    self._connection,
+                ),
+            )
         if (
             fact_intent.object_names
             and fact_intent.property_name != "generic"
@@ -63,7 +158,15 @@ class AstroSolverService:
                 fact_lookup_answer=fact_answer,
             )
         if parsed.intent != "calculate":
-            return ServiceResponse(status="knowledge", knowledge=knowledge)
+            return ServiceResponse(
+                status="knowledge",
+                knowledge=knowledge,
+                qualitative_answer=_build_qualitative_answer(
+                    knowledge,
+                    self._connection,
+                ),
+                solver_suggestion=_make_solver_suggestion(knowledge),
+            )
 
         match = self._select_equation(parsed, equation_id)
         if match is None:
@@ -123,7 +226,46 @@ class AstroSolverService:
             ),
             knowledge=knowledge,
             calculation=result,
+            calculation_context=_build_calculation_context(
+                knowledge,
+                result.equation_id,
+            ),
         )
+
+    @staticmethod
+    def _gap_reason(response: ServiceResponse) -> str | None:
+        if (
+            response.fact_lookup_answer is not None
+            and response.fact_lookup_answer.startswith("No verifiable data")
+        ):
+            return "a requested object property has no sourced measurement"
+        if (
+            response.qualitative_answer is not None
+            and response.qualitative_answer.startswith(
+                "No source-backed qualitative explanation"
+            )
+        ):
+            return "no cited qualitative evidence was retrieved"
+        if (
+            response.status == "comparison"
+            and len(response.knowledge.objects) < 2
+        ):
+            return "fewer than two comparison objects were recognized"
+        if (
+            response.status == "clarification_required"
+            and not response.knowledge.equations
+        ):
+            return "no local equation candidate was retrieved"
+        if (
+            response.status == "knowledge"
+            and not (
+                response.knowledge.objects
+                or response.knowledge.concepts
+                or response.knowledge.equations
+            )
+        ):
+            return "no local knowledge record was retrieved"
+        return None
 
     @staticmethod
     def _select_equation(
@@ -138,6 +280,546 @@ class AstroSolverService:
                 "requested equation is not among the matched database equations"
             )
         return parsed.equation_matches[0] if parsed.equation_matches else None
+
+
+def _build_qualitative_answer(
+    knowledge: KnowledgeResult,
+    connection: sqlite3.Connection,
+) -> str | None:
+    """Compose cited notes from curated records and permitted indexed pages."""
+    if _QUALITATIVE_PROMPT.search(
+        knowledge.parsed_question.normalized_text
+    ) is None:
+        return None
+
+    excerpts = _find_qualitative_source_excerpts(knowledge, connection)
+    leading_evidence: list[str] = []
+    leading_subjects: list[str] = []
+    for leading_concept in knowledge.concepts[:3]:
+        leading_subjects.append(leading_concept.name)
+        leading_evidence.extend(
+            text
+            for text in (
+                leading_concept.name,
+                leading_concept.description,
+                leading_concept.detailed_explanation,
+            )
+            if text
+        )
+    for leading_object in knowledge.objects:
+        leading_evidence.append(leading_object.primary_name)
+        leading_subjects.append(leading_object.primary_name)
+        description = leading_object.attributes.get("description")
+        if description:
+            leading_evidence.append(description)
+    for leading_equation in knowledge.equations[:2]:
+        leading_subjects.append(leading_equation.name)
+        leading_evidence.extend(
+            text
+            for text in (
+                leading_equation.name,
+                leading_equation.description,
+                leading_equation.assumptions,
+                leading_equation.validity_conditions,
+            )
+            if text
+        )
+    if knowledge.curated_claims:
+        leading_claim = knowledge.curated_claims[0]
+        leading_evidence.extend((leading_claim.subject, leading_claim.text))
+        leading_subjects.append(leading_claim.subject)
+    leading_evidence.extend(excerpts)
+    if not has_content_support(
+        knowledge.parsed_question.normalized_text,
+        leading_evidence,
+        subject_texts=leading_subjects,
+    ):
+        return (
+            "No source-backed qualitative explanation was found in the "
+            "local records. Add a sourced concept or object description, or "
+            "index a source whose reuse is permitted."
+        )
+
+    direct_sections: list[str] = []
+    related_sections: list[str] = []
+    derived_sections: list[str] = []
+    included_concept_ids = set()
+    included_direct_concepts = 0
+    for concept in knowledge.concepts:
+        if not has_content_support(
+            knowledge.parsed_question.normalized_text,
+            tuple(
+                text
+                for text in (
+                    concept.name,
+                    concept.description,
+                    concept.detailed_explanation,
+                )
+                if text
+            ),
+            minimum_coverage=0.35,
+            minimum_supported_terms=2,
+        ):
+            continue
+        if included_direct_concepts >= 2:
+            break
+        included_direct_concepts += 1
+        included_concept_ids.add(concept.concept_id)
+        statements = tuple(
+            dict.fromkeys(
+                text.strip()
+                for text in (
+                    concept.description,
+                    concept.detailed_explanation,
+                )
+                if text and text.strip()
+            )
+        )
+        citations = _format_source_references(
+            tuple(
+                source
+                for source in concept.sources
+                if source.role != "synonym"
+            )
+        )
+        if statements and citations:
+            direct_sections.append(
+                f"{concept.name}: {' '.join(statements)}\n"
+                f"Verification: {concept.verification_status}. "
+                f"Sources: {citations}"
+            )
+        for relationship in concept.relationships:
+            if relationship.relationship_type.casefold() in {
+                "contradicts",
+                "disagrees_with",
+                "inconsistent_with",
+            }:
+                continue
+            left, right = (
+                (concept.name, relationship.related_concept_name)
+                if relationship.direction == "outgoing"
+                else (relationship.related_concept_name, concept.name)
+            )
+            description = (
+                f" {relationship.description}"
+                if relationship.description
+                else ""
+            )
+            citation = _format_source_references((relationship.source,))
+            direct_sections.append(
+                f"Sourced relationship: {left} "
+                f"--{relationship.relationship_type}--> {right}."
+                f"{description} Source: {citation}"
+            )
+
+    for astronomical_object in knowledge.objects[:3]:
+        description = astronomical_object.attributes.get("description")
+        citations = _format_source_references(
+            tuple(
+                source
+                for source in astronomical_object.sources
+                if source.role not in {"alias", "measurement"}
+            )
+        )
+        if description and citations:
+            direct_sections.append(
+                f"{astronomical_object.primary_name}: {description}\n"
+                f"Sources: {citations}"
+            )
+        for association in astronomical_object.concept_associations:
+            concept = association.concept
+            source = (
+                _format_source_references((association.source,))
+                if association.source is not None
+                else ""
+            )
+            if source:
+                direct_sections.append(
+                    f"Sourced classification: "
+                    f"{astronomical_object.primary_name} "
+                    f"--{association.relationship_type}--> {concept.name}. "
+                    f"Source: {source}"
+                )
+            if concept.concept_id in included_concept_ids:
+                continue
+            included_concept_ids.add(concept.concept_id)
+            statements = tuple(
+                dict.fromkeys(
+                    text.strip()
+                    for text in (
+                        concept.description,
+                        concept.detailed_explanation,
+                    )
+                    if text and text.strip()
+                )
+            )
+            concept_citations = _format_source_references(
+                tuple(
+                    reference
+                    for reference in concept.sources
+                    if reference.role != "synonym"
+                )
+            )
+            if statements and concept_citations:
+                direct_sections.append(
+                    f"{concept.name}: {' '.join(statements)}\n"
+                    f"Verification: {concept.verification_status}. "
+                    f"Sources: {concept_citations}"
+                )
+        for relationship in astronomical_object.relationships:
+            description = relationship.get("description")
+            citation = relationship.get("citation")
+            if description and citation:
+                related = relationship.get("related_object")
+                relationship_type = relationship.get("relationship_type")
+                label = " ".join(
+                    value
+                    for value in (related, relationship_type)
+                    if value
+                )
+                direct_sections.append(
+                    f"{astronomical_object.primary_name}"
+                    f"{f' - {label}' if label else ''}: {description}\n"
+                    f"Source: {citation}"
+                )
+
+    for equation in knowledge.equations[:3]:
+        details = tuple(
+            dict.fromkeys(
+                text.strip()
+                for text in (
+                    equation.description,
+                    equation.assumptions,
+                    equation.validity_conditions,
+                )
+                if text and text.strip()
+            )
+        )
+        citations = _format_source_references(
+            tuple(
+                source
+                for source in equation.sources
+                if not source.role.startswith("constant ")
+            )
+        )
+        if details and citations:
+            direct_sections.append(
+                f"{equation.name}: {' '.join(details)}\n"
+                f"Verification: {equation.verification_status}. "
+                f"Sources: {citations}"
+            )
+
+    for claim in knowledge.curated_claims:
+        locator = ", ".join(
+            f"{label} {value}"
+            for label, value in (
+                ("p.", claim.page),
+                ("chapter", claim.chapter),
+                ("section", claim.section),
+            )
+            if value
+        )
+        citation = (
+            f"{claim.source_citation} ({locator})"
+            if locator
+            else claim.source_citation
+        )
+        direct_sections.append(
+            f"Human-approved claim for {claim.subject}: {claim.text}\n"
+            f"Verification: {claim.verification_status}. Source: {citation}"
+        )
+
+    for inference in knowledge.derived_inferences:
+        citations = _format_source_references(
+            tuple(premise.source for premise in inference.premises)
+        )
+        derived_sections.append(
+            f"{inference.subject} --{inference.relationship_type}--> "
+            f"{inference.object} "
+            f"(rule: {inference.rule_name}). Premise sources: {citations}"
+        )
+
+    for edge in knowledge.reported_disagreements:
+        related_sections.append(
+            f"Reported disagreement: {edge.source_concept} "
+            f"--{edge.relationship_type}--> {edge.target_concept}. "
+            f"{edge.description or ''} Source: "
+            f"{_format_source_references((edge.source,))}"
+        )
+
+    for edge in knowledge.related_edges:
+        related_sections.append(
+            f"{edge.source_concept} --{edge.relationship_type}--> "
+            f"{edge.target_concept}. {edge.description or ''} "
+            f"[activation {edge.activation:.2f}, {edge.hop_count} hops]. "
+            f"Source: {_format_source_references((edge.source,))}"
+        )
+
+    if excerpts:
+        related_sections.append("Indexed source excerpts:\n" + "\n".join(excerpts))
+
+    if direct_sections or derived_sections or related_sections:
+        heading = (
+            "Source-backed comparison notes:"
+            if knowledge.parsed_question.intent == "compare"
+            else "Source-backed explanation:"
+        )
+        sections = []
+        if direct_sections:
+            sections.append(
+                "Direct evidence:\n\n" + "\n\n".join(direct_sections)
+            )
+        if derived_sections:
+            sections.append(
+                "Derived inference (explicit rule, cited premises):\n\n"
+                + "\n\n".join(derived_sections)
+            )
+        if related_sections:
+            sections.append(
+                "Related context (not itself a direct answer):\n\n"
+                + "\n\n".join(related_sections)
+            )
+        return f"{heading}\n\n" + "\n\n".join(sections)
+    if knowledge.parsed_question.intent == "explain":
+        return (
+            "No source-backed qualitative explanation was found in the "
+            "local records. Add a sourced concept or object description, or "
+            "index a source whose reuse is permitted."
+        )
+    return None
+
+
+def _make_solver_suggestion(
+    knowledge: KnowledgeResult,
+) -> SolverSuggestion | None:
+    matches = knowledge.parsed_question.equation_matches
+    if not matches or (
+        len(matches) > 1 and matches[0].score == matches[1].score
+    ):
+        return None
+    equation_match = matches[0]
+    equation = next(
+        (
+            candidate
+            for candidate in knowledge.equations
+            if candidate.equation_id == equation_match.equation_id
+        ),
+        None,
+    )
+    if equation is None:
+        return None
+
+    variables = {
+        str(variable["symbol"]): variable
+        for variable in equation.variables
+    }
+    known_values: dict[str, dict[str, str]] = {}
+    notes: list[str] = []
+    assignment_pattern = re.compile(
+        r"(?<![\w])(?P<symbol>[A-Za-z][A-Za-z0-9_]*)\s*=\s*$"
+    )
+    for quantity in knowledge.parsed_question.quantities:
+        if quantity.ambiguity is not None:
+            notes.append(
+                f"Value {quantity.raw_value!r} was not prefilled because its "
+                "unit is ambiguous."
+            )
+            continue
+        context = knowledge.parsed_question.original_text[
+            max(0, quantity.start - 32):quantity.start
+        ]
+        assignment = assignment_pattern.search(context)
+        if assignment is None:
+            continue
+        symbol = assignment.group("symbol")
+        variable = variables.get(symbol)
+        if variable is None or not variable.get("unit"):
+            notes.append(
+                f"Value {symbol}={quantity.value} was not prefilled because "
+                "the symbol is not a unit-declared variable in this equation."
+            )
+            continue
+        source_unit = quantity.normalized_unit or "dimensionless"
+        if (
+            quantity.normalized_unit is None
+            and variable["unit"] != "dimensionless"
+        ):
+            notes.append(
+                f"Value {symbol}={quantity.value} was not prefilled because "
+                "a unit is required."
+            )
+            continue
+        try:
+            converted_value = convert_unit(
+                quantity.value,
+                source_unit,
+                variable["unit"],
+            )
+        except ValueError:
+            notes.append(
+                f"Value {symbol}={quantity.value} {source_unit} was not "
+                f"prefilled because it is incompatible with {variable['unit']}."
+            )
+            continue
+        known_values[symbol] = {
+            "value": converted_value,
+            "unit": variable["unit"],
+        }
+
+    targets = tuple(
+        str(variable["symbol"])
+        for variable in equation.variables
+        if variable.get("can_be_unknown")
+    )
+    if equation.verification_status == "unverified":
+        notes.append(
+            "This equation is unverified and is blocked for ordinary "
+            "calculation."
+        )
+    return SolverSuggestion(
+        equation_id=equation.equation_id,
+        equation_name=equation.name,
+        formula=equation.formula,
+        verification_status=equation.verification_status,
+        known_values=known_values,
+        target_symbols=targets,
+        notes=tuple(notes),
+    )
+
+
+def _build_calculation_context(
+    knowledge: KnowledgeResult,
+    equation_id: int,
+) -> str:
+    equation = next(
+        (
+            record
+            for record in knowledge.equations
+            if record.equation_id == equation_id
+        ),
+        None,
+    )
+    if equation is None:
+        return (
+            "Computed result is separate from historical source facts. "
+            "Equation assumptions and validity notes were unavailable."
+        )
+    details = [
+        "Formula provenance (metadata, not a separate observation):",
+        f"Equation: {equation.name} ({equation.formula})",
+        f"Verification status: {equation.verification_status}",
+    ]
+    if equation.assumptions:
+        details.append(f"Assumptions: {equation.assumptions}")
+    if equation.validity_conditions:
+        details.append(f"Validity regime: {equation.validity_conditions}")
+    if equation.description:
+        details.append(f"Scientific context: {equation.description}")
+    citations = tuple(
+        dict.fromkeys(source.citation for source in equation.sources)
+    )
+    if citations:
+        details.append("Formula sources and standards: " + "; ".join(citations))
+    else:
+        details.append("Formula source metadata is unavailable.")
+    return "\n".join(details)
+
+
+def _find_qualitative_source_excerpts(
+    knowledge: KnowledgeResult,
+    connection: sqlite3.Connection,
+) -> list[str]:
+    queries = tuple(
+        dict.fromkeys(
+            [
+                *(concept.name for concept in knowledge.concepts[:5]),
+                *(obj.primary_name for obj in knowledge.objects[:3]),
+                *(
+                    association.concept.name
+                    for obj in knowledge.objects[:3]
+                    for association in obj.concept_associations
+                ),
+                *(
+                    relationship.related_concept_name
+                    for concept in knowledge.concepts[:5]
+                    for relationship in concept.relationships
+                ),
+            ]
+        )
+    )
+    ranked_matches: dict[
+        tuple[str, int],
+        tuple[int, SourceTextMatch],
+    ] = {}
+    for query in queries:
+        for match in search_source_text(connection, query, limit=2):
+            key = (match.document_key, match.page_number)
+            previous = ranked_matches.get(key)
+            if previous is None or previous[0] < 10:
+                ranked_matches[key] = (10, match)
+
+    question_terms = tuple(
+        dict.fromkeys(
+            word
+            for word in re.findall(
+                r"[^\W_]+",
+                knowledge.parsed_question.normalized_text,
+            )
+            if word not in _QUALITATIVE_STOP_WORDS
+        )
+    )[:12]
+    if question_terms:
+        for match in search_source_text(
+            connection,
+            " ".join(question_terms),
+            limit=30,
+            match_any=True,
+        ):
+            key = (match.document_key, match.page_number)
+            excerpt_terms = set(
+                re.findall(r"[^\W_]+", match.excerpt.casefold())
+            )
+            score = 1 + len(excerpt_terms.intersection(question_terms))
+            previous = ranked_matches.get(key)
+            if previous is None or score > previous[0]:
+                ranked_matches[key] = (score, match)
+
+    excerpts = []
+    for _, match in sorted(
+        ranked_matches.values(),
+        key=lambda item: (-item[0], item[1].document_key, item[1].page_number),
+    )[:4]:
+        locator = f"p. {match.page_number}"
+        if match.page_label:
+            locator += f" ({match.page_label})"
+        if match.section_locator:
+            locator += f", {match.section_locator}"
+        excerpts.append(
+            f"- {match.excerpt[:240]} "
+            f"[{match.citation}, {locator}]"
+        )
+    return excerpts
+
+
+def _format_source_references(sources: Sequence[Any]) -> str:
+    citations = []
+    seen = set()
+    for source in sources:
+        citation = source.citation
+        locator = ", ".join(
+            f"{label} {value}"
+            for label, value in (
+                ("p.", source.page),
+                ("chapter", source.chapter),
+                ("section", source.section),
+            )
+            if value
+        )
+        formatted = f"{citation} ({locator})" if locator else citation
+        if formatted not in seen:
+            seen.add(formatted)
+            citations.append(formatted)
+    return "; ".join(citations)
 
 
 def _top_equation_tie(

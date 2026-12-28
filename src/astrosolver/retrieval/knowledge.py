@@ -1,10 +1,18 @@
 """Deterministic, source-preserving retrieval over the local SQLite store."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from pathlib import Path
 import sqlite3
 from typing import Any
 
+from astrosolver.curation import ApprovedClaim, CurationJournal
 from astrosolver.parser import ParsedQuestion, parse_question
+from astrosolver.retrieval.reasoning import (
+    DerivedInference,
+    SourcedGraphEdge,
+    reason_over_graph,
+)
+from astrosolver.ranking import DEFAULT_RANKING_CONFIG
 
 
 @dataclass(frozen=True)
@@ -20,6 +28,15 @@ class SourceReference:
 
 
 @dataclass(frozen=True)
+class ConceptRelationshipReference:
+    related_concept_name: str
+    relationship_type: str
+    description: str | None
+    direction: str
+    source: SourceReference
+
+
+@dataclass(frozen=True)
 class ObjectRecord:
     object_id: int
     primary_name: str
@@ -29,6 +46,7 @@ class ObjectRecord:
     measurements: tuple[dict[str, Any], ...]
     relationships: tuple[dict[str, Any], ...]
     sources: tuple[SourceReference, ...]
+    concept_associations: tuple["ObjectConceptAssociation", ...] = ()
 
 
 @dataclass(frozen=True)
@@ -40,6 +58,14 @@ class ConceptRecord:
     verification_status: str
     synonyms: tuple[str, ...]
     sources: tuple[SourceReference, ...]
+    relationships: tuple[ConceptRelationshipReference, ...] = ()
+
+
+@dataclass(frozen=True)
+class ObjectConceptAssociation:
+    relationship_type: str
+    concept: ConceptRecord
+    source: SourceReference | None
 
 
 @dataclass(frozen=True)
@@ -53,6 +79,7 @@ class EquationRecord:
     verification_status: str
     variables: tuple[dict[str, Any], ...]
     sources: tuple[SourceReference, ...]
+    description: str | None = None
 
 
 @dataclass(frozen=True)
@@ -61,30 +88,136 @@ class KnowledgeResult:
     objects: tuple[ObjectRecord, ...]
     concepts: tuple[ConceptRecord, ...]
     equations: tuple[EquationRecord, ...]
+    related_edges: tuple[SourcedGraphEdge, ...] = ()
+    derived_inferences: tuple[DerivedInference, ...] = ()
+    reported_disagreements: tuple[SourcedGraphEdge, ...] = ()
+    curated_claims: tuple[ApprovedClaim, ...] = ()
 
 
 class KnowledgeRetriever:
     """Retrieve local database records selected by the deterministic parser."""
 
-    def __init__(self, connection: sqlite3.Connection) -> None:
+    def __init__(
+        self,
+        connection: sqlite3.Connection,
+        journal_path: str | Path | None = None,
+    ) -> None:
         self._connection = connection
+        self._journal = (
+            CurationJournal(journal_path) if journal_path is not None else None
+        )
 
     def retrieve(self, question: str) -> KnowledgeResult:
         parsed = parse_question(self._connection, question)
+        if self._journal is not None:
+            parsed = self._apply_feedback(parsed)
+        objects = tuple(
+            self._get_object(match.object_id)
+            for match in parsed.object_matches
+        )
+        concepts = tuple(
+            self._get_concept(match.concept_id)
+            for match in parsed.concept_matches
+        )
+        equations = tuple(
+            self._get_equation(match.equation_id)
+            for match in parsed.equation_matches
+        )
+        concept_ids = {concept.concept_id for concept in concepts}
+        concept_ids.update(
+            association.concept.concept_id
+            for obj in objects
+            for association in obj.concept_associations
+        )
+        if equations:
+            placeholders = ",".join("?" for _ in equations)
+            concept_ids.update(
+                row[0]
+                for row in self._connection.execute(
+                    "SELECT concept_id FROM equations "
+                    f"WHERE equation_id IN ({placeholders})",
+                    tuple(equation.equation_id for equation in equations),
+                )
+            )
+        reasoning = reason_over_graph(self._connection, concept_ids)
+        curated_claims = (
+            self._journal.approved_claims(
+                {
+                    concept.name
+                    for concept in concepts
+                }
+                | {
+                    association.concept.name
+                    for obj in objects
+                    for association in obj.concept_associations
+                },
+                question,
+            )
+            if self._journal is not None
+            else ()
+        )
         return KnowledgeResult(
             parsed_question=parsed,
-            objects=tuple(
-                self._get_object(match.object_id)
-                for match in parsed.object_matches
-            ),
-            concepts=tuple(
-                self._get_concept(match.concept_id)
-                for match in parsed.concept_matches
-            ),
-            equations=tuple(
-                self._get_equation(match.equation_id)
-                for match in parsed.equation_matches
-            ),
+            objects=objects,
+            concepts=concepts,
+            equations=equations,
+            related_edges=reasoning.related_edges,
+            derived_inferences=reasoning.derived_inferences,
+            reported_disagreements=reasoning.reported_disagreements,
+            curated_claims=curated_claims,
+        )
+
+    def _apply_feedback(self, parsed: ParsedQuestion) -> ParsedQuestion:
+        if self._journal is None:
+            return parsed
+        question = parsed.original_text
+
+        def rank_matches(matches: tuple[Any, ...], entity_type: str) -> tuple[Any, ...]:
+            ranked = tuple(
+                replace(
+                    match,
+                    score=match.score
+                    + self._journal.feedback_adjustment(
+                        question,
+                        entity_type,
+                        (
+                            match.primary_name
+                            if entity_type == "object"
+                            else match.name
+                        ),
+                    )
+                    * DEFAULT_RANKING_CONFIG.feedback_weight,
+                )
+                for match in matches
+            )
+            id_attribute = {
+                "object": "object_id",
+                "concept": "concept_id",
+                "equation": "equation_id",
+            }[entity_type]
+            return tuple(
+                sorted(
+                    ranked,
+                    key=lambda match: (
+                        -match.score,
+                        getattr(match, id_attribute),
+                    ),
+                )
+            )
+
+        objects = rank_matches(parsed.object_matches, "object")
+        concepts = rank_matches(parsed.concept_matches, "concept")
+        equations = rank_matches(parsed.equation_matches, "equation")
+        fact_intent = replace(
+            parsed.fact_lookup_intent,
+            object_names=[match.primary_name for match in objects],
+        )
+        return replace(
+            parsed,
+            object_matches=objects,
+            concept_matches=concepts,
+            equation_matches=equations,
+            fact_lookup_intent=fact_intent,
         )
 
     def _get_object(self, object_id: int) -> ObjectRecord:
@@ -148,6 +281,30 @@ class KnowledgeRetriever:
             """,
             (object_id, object_id, object_id),
         )
+        concept_associations = []
+        for concept_id, relationship_type, source_id in self._connection.execute(
+            """
+            SELECT concept_id, relationship_type, source_id
+            FROM object_concepts
+            WHERE object_id = ?
+            ORDER BY concept_id, relationship_type
+            """,
+            (object_id,),
+        ):
+            concept_associations.append(
+                ObjectConceptAssociation(
+                    relationship_type=relationship_type,
+                    concept=self._get_concept(concept_id),
+                    source=(
+                        self._source_reference(
+                            source_id,
+                            "object concept association",
+                        )
+                        if source_id is not None
+                        else None
+                    ),
+                )
+            )
         sources = self._source_references(
             "object_sources",
             "object_id",
@@ -194,6 +351,7 @@ class KnowledgeRetriever:
             measurements=tuple(measurements),
             relationships=tuple(relationships),
             sources=_deduplicate_sources(sources),
+            concept_associations=tuple(concept_associations),
         )
 
     def _get_concept(self, concept_id: int) -> ConceptRecord:
@@ -223,6 +381,54 @@ class KnowledgeRetriever:
             for _, source_id in synonyms
             if source_id is not None
         )
+        relationship_rows = self._connection.execute(
+            """
+            SELECT related.name, relationships.relationship_type,
+                   relationships.description, relationships.concept_id,
+                   sources.source_id, sources.citation, sources.doi, sources.url
+            FROM concept_relationships AS relationships
+            JOIN concepts AS related
+              ON related.concept_id = CASE
+                    WHEN relationships.concept_id = ?
+                    THEN relationships.related_concept_id
+                    ELSE relationships.concept_id
+                 END
+            JOIN sources ON sources.source_id = relationships.source_id
+            WHERE relationships.concept_id = ?
+               OR relationships.related_concept_id = ?
+            ORDER BY relationships.relationship_type, related.name
+            """,
+            (concept_id, concept_id, concept_id),
+        ).fetchall()
+        relationships = tuple(
+            ConceptRelationshipReference(
+                related_concept_name=name,
+                relationship_type=relationship_type,
+                description=description,
+                direction=(
+                    "outgoing"
+                    if relationship_concept_id == concept_id
+                    else "incoming"
+                ),
+                source=SourceReference(
+                    source_id=source_id,
+                    citation=citation,
+                    doi=doi,
+                    url=url,
+                    role="concept relationship",
+                ),
+            )
+            for (
+                name,
+                relationship_type,
+                description,
+                relationship_concept_id,
+                source_id,
+                citation,
+                doi,
+                url,
+            ) in relationship_rows
+        )
         return ConceptRecord(
             concept_id=concept_id,
             name=concept["name"],
@@ -231,6 +437,7 @@ class KnowledgeRetriever:
             verification_status=concept["verification_status"],
             synonyms=tuple(row[0] for row in synonyms),
             sources=_deduplicate_sources(sources),
+            relationships=relationships,
         )
 
     def _get_equation(self, equation_id: int) -> EquationRecord:
@@ -305,6 +512,7 @@ class KnowledgeRetriever:
             equation_id=equation_id,
             name=equation["name"],
             formula=equation["formula"],
+            description=equation["description"],
             expression=equation["expression"],
             assumptions=equation["assumptions"],
             validity_conditions=equation["validity_conditions"],

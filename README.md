@@ -24,12 +24,11 @@ they specifically exercise import/export behavior.
 
 ## Database
 
-The current SQLite schema is version 5, recorded in `PRAGMA user_version`.
+The current SQLite schema is version 6, recorded in `PRAGMA user_version`.
 `initialize(connection)` creates a new database or transactionally migrates
-supported unversioned and version 1 through version 4 databases. Existing
-scientific records and source associations are preserved. Legacy local `file:`
-URLs are replaced by filename-only document metadata. Each connection created
-by `connect()` enables foreign-key enforcement.
+supported unversioned and version 1 through version 5 databases. Existing
+scientific records and source associations are preserved. Each connection
+created by `connect()` enables foreign-key enforcement.
 
 Scientific decimal values and uncertainties are stored as decimal strings,
 not binary floating-point numbers. Units are stored as Pint-compatible
@@ -79,6 +78,40 @@ JSON strings. Load additions with `astrosolver --database astro.db seed
 data/seed`; conflicting edits to existing stable records are rejected rather
 than silently overwriting database data.
 
+Qualitative explanations are maintained as curated records, not generated
+from arbitrary text. Add a `description` and, when supported, a
+`detailed_explanation` plus `verification_status` to `concepts.json`; connect
+the concept to sources with `concept_sources.json` page/chapter/section
+locators. Use `astronomical_objects.json` and `object_sources.json` for
+object-specific descriptions, and `object_relationships.json` for sourced
+relationships. Each explanation or relationship must have traceable source
+metadata. AstroSolver displays these notes with citations and labels their
+verification status; it does not fill gaps with guesses. Sourced
+`object_concepts` links let object questions retrieve their classifications.
+Sourced `concept_relationships` can add explanatory links between concepts.
+Retrieval spreads activation over at most two graph hops and labels those
+edges as related context rather than direct answers. The only built-in
+multi-edge inference rule is the transitive rule for explicitly sourced
+`is-a`/`subclass-of` links; each premise remains cited. Edges marked
+`contradicts`, `disagrees_with`, or `inconsistent_with` are reported as
+disagreement evidence rather than resolved automatically.
+
+The local record ranker is deterministic: it combines BM25, normalized
+TF-IDF, exact phrase boosts, and character n-gram similarity with weights
+defined in `src/astrosolver/ranking.py`. It expands terms only from curated
+database synonyms and transparent normalization/stemming rules. There are no
+embeddings, learned weights, external services, or model downloads.
+
+Unanswered or unsupported questions, explicit relevance feedback, and
+human-approved curation are stored beside a file-backed database in
+`<database>.curation.jsonl`. In-memory databases do not write a journal.
+Relevance feedback is query- and record-specific; it only reorders existing
+matches and never changes scientific values or verification status. Approved
+claims remain `unverified` and include the selected source citation and
+locator; approved aliases are lexical only. Retrieval reads the local database
+and journal for each request, so new curation is visible without a stale
+search index or schema migration.
+
 The user-provided PDFs are registered as local source references. Their files
 remain outside the repository by default; the database stores metadata and
 does not contain their bytes or extracted text until the source license/reuse
@@ -98,6 +131,34 @@ manifest before indexing. PDF extraction requires the optional
 SQLite FTS5 is used where available, with a deterministic local SQL fallback.
 Selected formulas transcribed from study guides remain unverified until
 checked against authoritative references.
+
+Source-page search may use a local `<database>.source-index.json` sidecar.
+SQLite remains authoritative; the sidecar is fingerprinted from the database
+schema and indexed content, search configuration, and indexer version. Stale
+or invalid caches are rebuilt to a same-directory temporary file and swapped
+into place atomically.
+
+## Retrieval evaluation and integrity
+
+The versioned golden suite at
+[`data/evaluation/golden_queries.json`](./data/evaluation/golden_queries.json)
+covers definitions, hybrid mechanisms, a misspelled informal query, an H-R
+diagram query, and an out-of-scope trap. Run all deterministic scoring
+ablations or inspect one mode:
+
+```bash
+astrosolver --database astro.db evaluate --ablation
+astrosolver --database astro.db evaluate --mode alias-fuzzy
+astrosolver --database astro.db audit
+```
+
+The report includes source recall at the benchmark's `k`, accuracy and locator
+validation for cited direct-evidence concepts, abstention precision, intent
+accuracy, and SHA-256 hashes of each result. A zero-prediction abstention
+precision is reported as `0`, not a success-shaped default. Qualitative
+responses require lexical support for the requested details and limit direct
+concept claims to two relevant records; unsupported details produce an
+abstention instead of borrowing an unrelated source.
 
 ## Calculations
 
@@ -127,8 +188,18 @@ and match object names, concepts, synonyms, and equations. It does not infer
 unstated units or automatically bind extracted numbers to equation variables.
 Ambiguous matches are returned for clarification.
 
-Retrieval is local deterministic matching over those structured database
-records, not a general full-text PDF search, semantic search, or AI system.
+Rule-based, multi-label intent cues recognize definition, explanation,
+description, identification, listing, comparison, cause/effect, calculation,
+and follow-up-shaped questions. A follow-up label does not imply conversation
+memory: each request is evaluated independently. Qualitative answers separate
+direct evidence, rule-derived inferences, and related context; unsupported
+questions receive an abstention and can be added to the local review queue.
+Object comparisons include sourced object notes alongside the measurement
+matrix. If an allowed source PDF has been indexed, AstroSolver also searches
+page text by question keywords and shows short excerpts with page/section
+locators. This is deterministic retrieval and rule-based composition, not
+semantic-model inference, model training, or an AI API. Documents with unknown
+or non-permitted reuse status cannot be indexed through the supported workflow.
 
 `astrosolver.retrieval` returns local records with source locators, and
 `astrosolver.application.AstroSolverService` coordinates retrieval and
@@ -150,7 +221,21 @@ astrosolver --database astro.db ask "Calculate the distance from apparent and ab
 astrosolver --database astro.db ask "What is the distance of Andromeda Galaxy?"
 astrosolver --database astro.db ask "Compare the distance of Andromeda Galaxy vs M82"
 astrosolver --database astro.db ask "What is the distance modulus?" --verbose
+astrosolver --database astro.db gaps
+astrosolver --database astro.db resolve-gap "Why are quasars blue?" --note "Reviewed source coverage"
+astrosolver --database astro.db feedback "Explain stellar parallax" --entity-type concept --entity-name "Stellar parallax" --relevant
+astrosolver --database astro.db approve-alias --concept "Stellar parallax" --term "geometric parallax"
+astrosolver --database astro.db approve-claim --concept "Stellar parallax" --claim "A sourced claim." --source-citation "OpenStax, Astronomy 2e, Section 19.2: Surveying the Stars"
+astrosolver --database astro.db approve-edge --concept "Stellar parallax" --related-concept "Galaxy distance" --relationship "estimates" --source-citation "OpenStax, Astronomy 2e, Section 19.2: Surveying the Stars"
 ```
+
+The curation commands are intentionally explicit. `gaps` reviews grouped
+unanswered questions; `resolve-gap` records a human review; `feedback` accepts
+one query-specific relevance judgment. `approve-alias`, `approve-claim`, and
+`approve-edge` require a deliberate operator action. Claims are quarantined in
+the local journal and remain unverified until their source is independently
+reviewed. Only citations already present in the local database can be attached
+to approved claims and relationships.
 
 Object-property answers use stored, cited measurements. Comparisons show a
 property matrix, convert compatible units to the first available unit in each
@@ -172,7 +257,9 @@ available. On startup it initializes the selected SQLite database and
 idempotently loads the packaged seed records. Type a question and press
 **Ask**; comparisons appear as a scrollable property matrix.
 
-The window requires a Python installation that includes Tkinter. The active
+The window provides answer helpfulness controls and a view of unanswered local
+questions; detailed claim and relationship approvals are available through the
+CLI curation commands. The window requires a Python installation that includes Tkinter. The active
 project interpreter has Tkinter available. If a different interpreter reports
 that Tkinter is missing, select a Tk-enabled Python interpreter in VS Code.
 

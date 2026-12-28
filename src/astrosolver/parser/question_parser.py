@@ -8,6 +8,7 @@ from astrosolver.parser.models import (
     ConceptMatch,
     EquationMatch,
     FactLookupIntent,
+    IntentLabel,
     ObjectMatch,
     ParsedQuantity,
     ParsedQuestion,
@@ -15,6 +16,11 @@ from astrosolver.parser.models import (
 from astrosolver.parser.quantity_extractor import extract_quantities
 from astrosolver.parser.tokenizer import normalize_text, tokenize
 from astrosolver.parser.unit_normalizer import normalize_unit
+from astrosolver.ranking import (
+    DEFAULT_RANKING_CONFIG,
+    lexical_tokens,
+    rank_documents,
+)
 
 _CALCULATION_CUES = (
     "calculate",
@@ -24,8 +30,18 @@ _CALCULATION_CUES = (
     "find",
     "solve",
 )
-_EXPLANATION_CUES = ("define", "describe", "explain", "what is", "what are")
-_COMPARISON_CUES = ("compare", "difference between", "versus", "vs.")
+_INTENT_CUES = {
+    "define": ("define", "meaning of"),
+    "describe": ("describe", "tell me about", "what is", "what are"),
+    "explain": ("explain", "why", "how does", "how do", "how can"),
+    "identify": ("identify", "name", "which object", "where is", "where are"),
+    "list": ("list", "name all", "what types of", "which kinds of"),
+    "compare": ("compare", "contrast", "difference", "versus", "vs"),
+    "cause": ("what causes", "why does", "why do", "what makes"),
+    "effect": ("what happens", "what effect", "how does this affect"),
+    "calculation": _CALCULATION_CUES,
+    "follow_up": ("what about", "and what about", "then what", "also"),
+}
 _PROPERTY_SYNONYMS = {
     "absolute_magnitude": ("absolute magnitude", "intrinsic magnitude"),
     "apparent_magnitude": (
@@ -88,7 +104,8 @@ def parse_question(
     objects = _match_objects(connection, text)
     concepts = _match_concepts(connection, text)
     equations = _match_equations(connection, text)
-    intent = _classify_intent(normalized)
+    intent_labels = _classify_intents(normalized)
+    intent = _classify_intent(normalized, intent_labels)
     fact_intent = _make_fact_lookup_intent(text, objects, intent)
     if intent == "calculate":
         target_symbol, target_candidates = _infer_target(
@@ -126,6 +143,7 @@ def parse_question(
         target_candidates=target_candidates,
         ambiguities=tuple(dict.fromkeys(ambiguities)),
         fact_lookup_intent=fact_intent,
+        intent_labels=intent_labels,
     )
 
 
@@ -170,6 +188,12 @@ def _match_objects(
         ORDER BY objects.object_id, object_aliases.alias
         """
     ).fetchall()
+    documents: dict[int, list[str]] = {
+        row[0]: [row[1], row[2]] for row in rows
+    }
+    for object_id, _, _, alias in aliases:
+        documents[object_id].append(alias)
+    scored = rank_documents(text, documents)
     candidates = [
         (row[0], row[1], row[2], row[1])
         for row in rows
@@ -189,6 +213,7 @@ def _match_objects(
                         primary_name=primary_name,
                         object_type=object_type,
                         matched_text=phrase,
+                        score=scored.get(object_id, (0.0, ()))[0],
                     ),
                 )
             )
@@ -215,6 +240,20 @@ def _match_objects(
         current = matches.get(match.object_id)
         if current is None or len(match.matched_text) > len(current.matched_text):
             matches[match.object_id] = match
+    if not matches and scored:
+        best_id, (best_score, _) = min(
+            scored.items(),
+            key=lambda item: (-item[1][0], item[0]),
+        )
+        if best_score >= DEFAULT_RANKING_CONFIG.minimum_score:
+            row = next(candidate for candidate in rows if candidate[0] == best_id)
+            matches[best_id] = ObjectMatch(
+                object_id=best_id,
+                primary_name=row[1],
+                object_type=row[2],
+                matched_text=row[1],
+                score=best_score,
+            )
     return tuple(sorted(matches.values(), key=lambda item: item.object_id))
 
 
@@ -232,6 +271,14 @@ def _match_concepts(
         ORDER BY concepts.concept_id, synonyms.term
         """
     ).fetchall()
+    documents: dict[int, list[str]] = defaultdict(list)
+    details: dict[int, tuple[str, str]] = {}
+    for concept_id, name, status, synonym, equation_name in rows:
+        details[concept_id] = (name, status)
+        documents[concept_id].extend(
+            term for term in (name, synonym, equation_name) if term
+        )
+    scored = rank_documents(text, documents)
     matches: dict[int, ConceptMatch] = {}
     for concept_id, name, status, synonym, equation_name in rows:
         for term in (name, synonym, equation_name):
@@ -243,8 +290,34 @@ def _match_concepts(
                         name=name,
                         matched_term=term,
                         verification_status=status,
+                        score=scored.get(concept_id, (0.0, ()))[0],
                     )
-    return tuple(sorted(matches.values(), key=lambda item: item.concept_id))
+    for concept_id, (score, matched_terms) in scored.items():
+        if concept_id in matches:
+            continue
+        name, status = details[concept_id]
+        matched_roots = {
+            token.split("~", 1)[0] for token in matched_terms
+        }
+        matched_term = max(
+            documents[concept_id],
+            key=lambda term: (
+                len(set(lexical_tokens(term)) & matched_roots),
+                len(term),
+                term.casefold(),
+            ),
+            default=name,
+        )
+        matches[concept_id] = ConceptMatch(
+            concept_id=concept_id,
+            name=name,
+            matched_term=matched_term,
+            verification_status=status,
+            score=score,
+        )
+    return tuple(
+        sorted(matches.values(), key=lambda item: (-item.score, item.concept_id))[:8]
+    )
 
 
 def _match_equations(
@@ -274,10 +347,7 @@ def _match_equations(
         if len(symbol) > 1:
             terms_by_equation[equation_id].append(symbol)
 
-    query_words = {
-        word for word in _words(text) if word not in _STOP_WORDS
-    }
-    matches = []
+    documents: dict[int, list[str]] = defaultdict(list)
     labels_by_equation: dict[int, set[str]] = defaultdict(set)
     details_by_equation: dict[int, tuple[str, str | None]] = {}
     for equation_id, name, category, status, concept_name, synonym in equation_rows:
@@ -288,31 +358,23 @@ def _match_equations(
             if label
         )
     for equation_id in labels_by_equation:
+        documents[equation_id].extend(labels_by_equation[equation_id])
+        documents[equation_id].extend(terms_by_equation[equation_id])
+    scored = rank_documents(text, documents)
+    matches = []
+    for equation_id in labels_by_equation:
         name, status = details_by_equation[equation_id]
         labels = labels_by_equation[equation_id] | set(
             terms_by_equation[equation_id]
         )
-        label_words: set[str] = set()
-        phrase_matches = set()
-        for label in labels:
-            words = {
-                word for word in _words(label) if word not in _STOP_WORDS
-            }
-            label_words.update(words)
-            if _contains_phrase(text, label):
-                phrase_matches.add(label.casefold())
-        matched = query_words & label_words
-        score = len(matched) + sum(
-            max(1, len(_words(label)))
-            for label in phrase_matches
-        )
-        if score:
+        if equation_id in scored:
+            score, matched = scored[equation_id]
             matches.append(
                 EquationMatch(
                     equation_id=equation_id,
                     name=name,
                     score=score,
-                    matched_terms=tuple(sorted((*matched, *phrase_matches))),
+                    matched_terms=tuple(sorted(matched)),
                     verification_status=status,
                 )
             )
@@ -409,16 +471,40 @@ def _is_supplied_variable(
     return False
 
 
-def _classify_intent(text: str) -> str:
-    if any(cue in text for cue in _COMPARISON_CUES):
-        return "compare"
-    if text.startswith(("identify ", "name ", "where is ", "where are ")):
-        return "identify_object"
-    if any(cue in text for cue in _CALCULATION_CUES) or text.startswith(
+def _classify_intents(text: str) -> tuple[IntentLabel, ...]:
+    labels = []
+    for name, cues in _INTENT_CUES.items():
+        matched = tuple(
+            cue for cue in cues if _contains_phrase(text, cue)
+        )
+        if matched:
+            labels.append(
+                IntentLabel(
+                    name=name,
+                    confidence=1.0,
+                    matched_cues=matched,
+                )
+            )
+    return tuple(labels)
+
+
+def _classify_intent(
+    text: str,
+    labels: tuple[IntentLabel, ...] | None = None,
+) -> str:
+    labels = labels if labels is not None else _classify_intents(text)
+    label_names = {label.name for label in labels}
+    if "calculation" in label_names or text.startswith(
         ("how far", "how much", "how many")
     ):
         return "calculate"
-    if any(cue in text for cue in _EXPLANATION_CUES):
+    if "compare" in label_names:
+        return "compare"
+    if "identify" in label_names:
+        return "identify_object"
+    if "list" in label_names:
+        return "list"
+    if label_names.intersection({"define", "describe", "explain", "cause", "effect"}):
         return "explain"
     return "unknown"
 
