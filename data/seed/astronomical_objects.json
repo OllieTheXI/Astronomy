@@ -1,0 +1,130 @@
+[
+  {
+    "primary_name": "Andromeda Galaxy",
+    "object_type": "galaxy",
+    "subtype": "spiral galaxy",
+    "constellation": "Andromeda",
+    "distance_value": "2.5e6",
+    "distance_unit": "light_year",
+    "apparent_magnitude": "3.1",
+    "description": "NASA Hubble identifies M31 as a spiral galaxy and the nearest major galaxy to the Milky Way.",
+    "verification_status": "partially_verified"
+  },
+  {
+    "primary_name": "Sombrero Galaxy",
+    "object_type": "galaxy",
+    "subtype": "nearly edge-on galaxy",
+    "description": "NASA Hubble identifies M104 as the Sombrero Galaxy; morphology is described by NASA imagery and text.",
+    "verification_status": "partially_verified"
+  },
+  {
+    "primary_name": "Whirlpool Galaxy",
+    "object_type": "galaxy",
+    "subtype": "spiral galaxy",
+    "description": "NASA Hubble identifies M51 as a spiral galaxy and describes a close encounter with NGC 5195.",
+    "verification_status": "partially_verified"
+  },
+  {
+    "primary_name": "NGC 5195",
+    "object_type": "galaxy",
+    "description": "NASA Hubble identifies NGC 5195 as the small companion galaxy passing behind M51.",
+    "verification_status": "partially_verified"
+  },
+  {
+    "primary_name": "NGC 4038",
+    "object_type": "galaxy",
+    "description": "One member of the interacting pair known as the Antennae Galaxies.",
+    "verification_status": "partially_verified"
+  },
+  {
+    "primary_name": "NGC 4039",
+    "object_type": "galaxy",
+    "description": "One member of the interacting pair known as the Antennae Galaxies.",
+    "verification_status": "partially_verified"
+  },
+  {
+    "primary_name": "NGC 4536",
+    "object_type": "astronomical_object",
+    "verification_status": "unverified"
+  },
+  {
+    "primary_name": "MCG+07-33-027",
+    "object_type": "galaxy",
+    "subtype": "isolated starburst spiral galaxy",
+    "description": "NASA Hubble describes this face-on field galaxy as undergoing a starburst; the trigger is not established.",
+    "verification_status": "partially_verified"
+  },
+  {
+    "primary_name": "NGC 1569",
+    "object_type": "galaxy",
+    "subtype": "starburst galaxy",
+    "description": "NASA Hubble identifies NGC 1569 as a starburst galaxy with vigorous star formation.",
+    "verification_status": "partially_verified"
+  },
+  {
+    "primary_name": "Antennae Galaxies",
+    "object_type": "interacting_galaxy_pair",
+    "description": "NASA identifies the Antennae as NGC 4038 and NGC 4039 and describes their interaction and tidal streamers.",
+    "verification_status": "partially_verified"
+  },
+  {
+    "primary_name": "Arp 143",
+    "object_type": "interacting_galaxy_pair",
+    "description": "NASA describes Arp 143 as an interacting pair including NGC 2445 and NGC 2444.",
+    "verification_status": "partially_verified"
+  },
+  {
+    "primary_name": "Arp 147",
+    "object_type": "interacting_galaxy_pair",
+    "description": "NASA describes Arp 147 as two gravitationally interacting galaxies with a star-forming ring structure.",
+    "verification_status": "partially_verified"
+  },
+  {
+    "primary_name": "Cartwheel Galaxy",
+    "object_type": "galaxy",
+    "subtype": "ring galaxy",
+    "description": "ESA/Webb describes the Cartwheel as a rare ring galaxy whose structure resulted from a collision.",
+    "verification_status": "partially_verified"
+  },
+  {
+    "primary_name": "M82",
+    "object_type": "galaxy",
+    "subtype": "spiral starburst galaxy",
+    "description": "NASA Hubble describes M82 as a spiral galaxy with intense star formation and interaction with M81.",
+    "verification_status": "partially_verified"
+  },
+  {
+    "primary_name": "M82 X-1",
+    "object_type": "ultraluminous_x_ray_source",
+    "description": "NASA reports evidence supporting a black-hole interpretation for the ULX M82 X-1; the record is kept distinct from M82 X-2.",
+    "verification_status": "partially_verified"
+  },
+  {
+    "primary_name": "M82 X-2",
+    "object_type": "ultraluminous_x_ray_source",
+    "subtype": "pulsar",
+    "description": "NASA reports X-ray pulsations identifying M82 X-2 as a pulsar, distinct from M82 X-1.",
+    "verification_status": "partially_verified"
+  },
+  {
+    "primary_name": "SN 2014J",
+    "object_type": "supernova",
+    "subtype": "Type Ia",
+    "description": "The NASA Technical Reports Server record describes SN 2014J in M82 as a spectroscopically normal Type Ia supernova with strong reddening.",
+    "verification_status": "partially_verified"
+  },
+  {
+    "primary_name": "GW170817",
+    "object_type": "gravitational_wave_event",
+    "subtype": "binary neutron-star inspiral",
+    "description": "The LIGO-Virgo publication reports a gravitational-wave signal consistent with a binary neutron-star inspiral.",
+    "verification_status": "partially_verified"
+  },
+  {
+    "primary_name": "Terzan 5",
+    "object_type": "stellar_system",
+    "subtype": "Milky Way bulge fossil fragment",
+    "description": "Recent NASA Webb and Hubble observations describe Terzan 5 as a self-contained, self-enriching stellar system in the Milky Way bulge; older globular-cluster classification is not asserted here.",
+    "verification_status": "partially_verified"
+  }
+]

@@ -1,0 +1,11 @@
+[
+  {"object_name": "Andromeda Galaxy", "alias": "M31", "alias_type": "Messier catalog", "source_citation": "NASA Hubble Messier Catalog: Messier 31"},
+  {"object_name": "Sombrero Galaxy", "alias": "M104", "alias_type": "Messier catalog", "source_citation": "NASA Hubble: Sombrero Galaxy (M104)"},
+  {"object_name": "Sombrero Galaxy", "alias": "NGC 4594", "alias_type": "New General Catalogue", "source_citation": "NASA Hubble: Sombrero Galaxy (M104)"},
+  {"object_name": "Whirlpool Galaxy", "alias": "M51", "alias_type": "Messier catalog", "source_citation": "NASA Hubble Messier Catalog: Messier 51"},
+  {"object_name": "MCG+07-33-027", "alias": "MCG +07-33-027", "alias_type": "catalog spelling", "source_citation": "NASA Hubble: Hubble Spots a Secluded Starburst Galaxy (MCG+07-33-027)"},
+  {"object_name": "Antennae Galaxies", "alias": "NGC 4038/NGC 4039", "alias_type": "New General Catalogue pair", "source_citation": "NASA Hubble: Antennae Galaxies (NGC 4038 and NGC 4039)"},
+  {"object_name": "M82", "alias": "Messier 82", "alias_type": "Messier catalog", "source_citation": "NASA Hubble Messier Catalog: Messier 82"},
+  {"object_name": "M82 X-1", "alias": "M82X-1", "alias_type": "catalog spelling", "source_citation": "NASA: Ultraluminous X-ray Sources in M82 Galaxy"},
+  {"object_name": "M82 X-2", "alias": "M82X-2", "alias_type": "catalog spelling", "source_citation": "NASA: Ultraluminous X-ray Sources in M82 Galaxy"}
+]

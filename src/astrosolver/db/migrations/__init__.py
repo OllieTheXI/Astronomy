@@ -1,0 +1,1 @@
+"""Versioned AstroSolver database migrations."""

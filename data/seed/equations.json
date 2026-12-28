@@ -1,0 +1,823 @@
+[
+  {
+    "concept_name": "Stellar parallax",
+    "primary_source_citation": "OpenStax, Astronomy 2e, Section 19.2: Surveying the Stars",
+    "primary_source_section": "19.2, Distances to Stars",
+    "name": "Parsec distance from annual parallax",
+    "category": "distance_measurement",
+    "formula": "d(pc) = 1 / p(arcsec)",
+    "expression": "d*p - pc_arcsec",
+    "description": "Reciprocal parallax relation when distance is expressed in parsecs and parallax in arcseconds.",
+    "assumptions": [
+      "The parallax angle is positive and expressed in arcseconds.",
+      "The returned distance is a geometric estimate in parsecs."
+    ],
+    "validity_conditions": "Requires a meaningful positive parallax measurement and uncertainty treatment appropriate to the data.",
+    "verification_status": "partially_verified",
+    "variables": [
+      {
+        "symbol": "d",
+        "name": "distance",
+        "definition": "Geometric distance to the source.",
+        "unit": "parsec",
+        "physical_dimension": "length",
+        "role": "output"
+      },
+      {
+        "symbol": "p",
+        "name": "annual parallax",
+        "definition": "Measured annual parallax angle.",
+        "unit": "arcsecond",
+        "physical_dimension": "angle",
+        "role": "input"
+      },
+      {
+        "symbol": "pc_arcsec",
+        "name": "parsec-arcsecond product conversion",
+        "unit": "parsec * arcsecond",
+        "role": "constant",
+        "constant_symbol": "pc_arcsec",
+        "can_be_unknown": false
+      }
+    ]
+  },
+  {
+    "concept_name": "Newtonian gravity",
+    "primary_source_citation": "OpenStax, Astronomy 2e, Section 3.1: The Laws of Planetary Motion",
+    "primary_source_section": "3.1, Kepler's Third Law",
+    "name": "Newtonian two-body Kepler third law",
+    "category": "orbital_mechanics",
+    "formula": "P^2 = 4*pi^2*a^3 / (G*M)",
+    "expression": "P**2 - 4*pi**2*a**3/(G*M)",
+    "description": "Two-body relation between orbital period, relative semimajor axis, total mass, and Newtonian gravitational constant.",
+    "assumptions": [
+      "Newtonian two-body dynamics.",
+      "a is the relative-orbit semimajor axis and M is the sum of the component masses."
+    ],
+    "validity_conditions": "Neglects additional bodies and relativistic corrections.",
+    "verification_status": "partially_verified",
+    "variables": [
+      {
+        "symbol": "P",
+        "name": "orbital period",
+        "unit": "second",
+        "physical_dimension": "time",
+        "role": "input"
+      },
+      {
+        "symbol": "a",
+        "name": "relative semimajor axis",
+        "unit": "meter",
+        "physical_dimension": "length",
+        "role": "input_or_unknown"
+      },
+      {
+        "symbol": "G",
+        "name": "Newtonian constant of gravitation",
+        "unit": "meter**3 / kilogram / second**2",
+        "physical_dimension": "length**3 / mass / time**2",
+        "role": "constant",
+        "constant_symbol": "G",
+        "can_be_unknown": false
+      },
+      {
+        "symbol": "M",
+        "name": "total system mass",
+        "unit": "kilogram",
+        "physical_dimension": "mass",
+        "role": "input_or_unknown"
+      }
+    ]
+  },
+  {
+    "concept_name": "Galaxy distance",
+    "primary_source_citation": "OpenStax, Astronomy 2e, Section 19.2: Surveying the Stars",
+    "name": "Distance modulus",
+    "category": "distance_measurement",
+    "formula": "m - M = 5*log10(d/10 pc)",
+    "expression": "m - M - 5*log10(d/d_ref)",
+    "description": "Unextinguished distance modulus relationship; extinction must be handled separately.",
+    "assumptions": [
+      "m and M use the same magnitude band and compatible photometric definitions.",
+      "d is represented numerically in parsecs."
+    ],
+    "validity_conditions": "The basic relation does not include extinction; use extinction-corrected apparent magnitude when warranted.",
+    "verification_status": "partially_verified",
+    "variables": [
+      {
+        "symbol": "m",
+        "name": "apparent magnitude",
+        "unit": "dimensionless",
+        "physical_dimension": "dimensionless",
+        "role": "input"
+      },
+      {
+        "symbol": "M",
+        "name": "absolute magnitude",
+        "unit": "dimensionless",
+        "physical_dimension": "dimensionless",
+        "role": "input"
+      },
+      {
+        "symbol": "d",
+        "name": "distance",
+        "unit": "parsec",
+        "physical_dimension": "length",
+        "role": "input_or_unknown"
+      },
+      {
+        "symbol": "d_ref",
+        "name": "absolute magnitude reference distance",
+        "unit": "parsec",
+        "role": "constant",
+        "constant_symbol": "d_ref_10pc",
+        "can_be_unknown": false
+      }
+    ]
+  },
+  {
+    "concept_name": "Blackbody radiation",
+    "primary_source_citation": "AstroBytes, Astronomy 201, Surface Flux and Colors of Stars: The Stefan-Boltzmann Law",
+    "name": "Wien wavelength displacement law",
+    "category": "stellar_astrophysics",
+    "formula": "lambda_peak = b_wien / T",
+    "expression": "lambda_peak - b_wien/T",
+    "description": "Peak wavelength of an ideal blackbody spectrum as a function of absolute temperature.",
+    "assumptions": [
+      "The spectrum is approximated by an ideal blackbody.",
+      "Wavelength is the wavelength-domain spectral peak."
+    ],
+    "validity_conditions": "This relation does not identify a stellar spectral line and should not be applied directly to a non-thermal spectrum.",
+    "verification_status": "partially_verified",
+    "variables": [
+      {
+        "symbol": "lambda_peak",
+        "name": "peak wavelength",
+        "unit": "meter",
+        "physical_dimension": "length",
+        "role": "output"
+      },
+      {
+        "symbol": "b_wien",
+        "name": "Wien displacement constant",
+        "unit": "meter * kelvin",
+        "role": "constant",
+        "constant_symbol": "b_wien",
+        "can_be_unknown": false
+      },
+      {
+        "symbol": "T",
+        "name": "absolute temperature",
+        "unit": "kelvin",
+        "physical_dimension": "temperature",
+        "role": "input"
+      }
+    ]
+  },
+  {
+    "concept_name": "Blackbody radiation",
+    "primary_source_citation": "AstroBytes, Astronomy 201, Surface Flux and Colors of Stars: The Stefan-Boltzmann Law",
+    "name": "Stefan-Boltzmann luminosity",
+    "category": "stellar_astrophysics",
+    "formula": "L = 4*pi*R^2*sigma*T^4",
+    "expression": "L - 4*pi*R**2*sigma*T**4",
+    "description": "Luminosity of a spherical blackbody surface with radius R and effective temperature T.",
+    "assumptions": [
+      "The star is approximated as a sphere with uniform effective temperature.",
+      "The emitted surface flux follows the blackbody Stefan-Boltzmann relation."
+    ],
+    "validity_conditions": "This idealized relation uses bolometric luminosity and effective temperature.",
+    "verification_status": "partially_verified",
+    "variables": [
+      {
+        "symbol": "L",
+        "name": "luminosity",
+        "unit": "watt",
+        "physical_dimension": "power",
+        "role": "output"
+      },
+      {
+        "symbol": "R",
+        "name": "radius",
+        "unit": "meter",
+        "physical_dimension": "length",
+        "role": "input"
+      },
+      {
+        "symbol": "sigma",
+        "name": "Stefan-Boltzmann constant",
+        "unit": "watt / meter**2 / kelvin**4",
+        "physical_dimension": "power / area / temperature**4",
+        "role": "constant",
+        "constant_symbol": "sigma",
+        "can_be_unknown": false
+      },
+      {
+        "symbol": "T",
+        "name": "effective temperature",
+        "unit": "kelvin",
+        "physical_dimension": "temperature",
+        "role": "input"
+      }
+    ]
+  },
+  {
+    "concept_name": "Newtonian gravity",
+    "primary_source_citation": "OpenStax, Astronomy 2e, Section 3.3: Newton's Universal Law of Gravitation",
+    "primary_source_section": "3.3, Newton's Universal Law of Gravitation",
+    "name": "Newtonian gravitational force",
+    "category": "orbital_mechanics",
+    "formula": "F = G*m1*m2/r^2",
+    "expression": "F - G*m1*m2/r**2",
+    "description": "Magnitude of the Newtonian gravitational attraction between two point masses.",
+    "assumptions": [
+      "The bodies are represented as point masses or spherically symmetric masses outside each body.",
+      "The separation is between the mass centers."
+    ],
+    "validity_conditions": "Classical weak-field, nonrelativistic gravity.",
+    "verification_status": "partially_verified",
+    "variables": [
+      {
+        "symbol": "F",
+        "name": "gravitational force magnitude",
+        "unit": "newton",
+        "physical_dimension": "force",
+        "role": "output"
+      },
+      {
+        "symbol": "G",
+        "name": "Newtonian constant of gravitation",
+        "unit": "meter**3 / kilogram / second**2",
+        "physical_dimension": "length**3 / mass / time**2",
+        "role": "constant",
+        "constant_symbol": "G",
+        "can_be_unknown": false
+      },
+      {
+        "symbol": "m1",
+        "name": "first mass",
+        "unit": "kilogram",
+        "physical_dimension": "mass",
+        "role": "input"
+      },
+      {
+        "symbol": "m2",
+        "name": "second mass",
+        "unit": "kilogram",
+        "physical_dimension": "mass",
+        "role": "input"
+      },
+      {
+        "symbol": "r",
+        "name": "center-to-center separation",
+        "unit": "meter",
+        "physical_dimension": "length",
+        "role": "input"
+      }
+    ]
+  },
+  {
+    "concept_name": "Hubble's law",
+    "primary_source_citation": "NASA Goddard Space Flight Center, Imagine the Universe!: Hubble's Law",
+    "name": "Hubble recession-velocity relation",
+    "category": "distance_measurement",
+    "formula": "v = H0*d",
+    "expression": "v - H0*d",
+    "description": "Linear relation between recession velocity and distance on sufficiently large scales.",
+    "assumptions": [
+      "The relation is applied in the approximately linear regime.",
+      "H0 is supplied for the adopted cosmological context."
+    ],
+    "validity_conditions": "Nearby peculiar velocities and non-negligible cosmological evolution can invalidate a simple distance estimate.",
+    "verification_status": "partially_verified",
+    "variables": [
+      {
+        "symbol": "v",
+        "name": "recession velocity",
+        "unit": "kilometer / second",
+        "physical_dimension": "velocity",
+        "role": "output"
+      },
+      {
+        "symbol": "H0",
+        "name": "Hubble parameter at the present epoch",
+        "unit": "kilometer / second / megaparsec",
+        "physical_dimension": "inverse_time",
+        "role": "input"
+      },
+      {
+        "symbol": "d",
+        "name": "distance",
+        "unit": "megaparsec",
+        "physical_dimension": "length",
+        "role": "input_or_unknown"
+      }
+    ]
+  },
+  {
+    "concept_name": "Black hole",
+    "primary_source_citation": "OpenStax, Astronomy 2e, Section 24.5: Black Holes",
+    "primary_source_section": "24.5, Black Holes",
+    "name": "Schwarzschild radius",
+    "category": "relativistic_astrophysics",
+    "formula": "r_s = 2*G*M/c^2",
+    "expression": "r_s - 2*G*M/c**2",
+    "description": "Event-horizon radius for an ideal nonrotating, uncharged black hole.",
+    "assumptions": [
+      "The black hole is described by the Schwarzschild solution.",
+      "M is the black-hole mass."
+    ],
+    "validity_conditions": "Does not describe the horizon radius of a rotating or charged black hole.",
+    "verification_status": "partially_verified",
+    "variables": [
+      {
+        "symbol": "r_s",
+        "name": "Schwarzschild radius",
+        "unit": "meter",
+        "physical_dimension": "length",
+        "role": "output"
+      },
+      {
+        "symbol": "G",
+        "name": "Newtonian constant of gravitation",
+        "unit": "meter**3 / kilogram / second**2",
+        "physical_dimension": "length**3 / mass / time**2",
+        "role": "constant",
+        "constant_symbol": "G",
+        "can_be_unknown": false
+      },
+      {
+        "symbol": "M",
+        "name": "black-hole mass",
+        "unit": "kilogram",
+        "physical_dimension": "mass",
+        "role": "input_or_unknown"
+      },
+      {
+        "symbol": "c",
+        "name": "speed of light in vacuum",
+        "unit": "meter / second",
+        "physical_dimension": "velocity",
+        "role": "constant",
+        "constant_symbol": "c",
+        "can_be_unknown": false
+      }
+    ]
+  },
+  {
+    "concept_name": "Rayleigh criterion",
+    "primary_source_citation": "NASA Goddard Space Flight Center, Space Math: Telescope Angular Resolution, Page 50",
+    "primary_source_page": "50",
+    "name": "Rayleigh diffraction-limited angular resolution",
+    "category": "observational_astronomy",
+    "formula": "theta = 1.22*lambda/D",
+    "expression": "theta - 1.22*lam/D",
+    "description": "Small-angle Rayleigh resolution for a circular aperture.",
+    "assumptions": [
+      "The aperture is circular.",
+      "The observation is diffraction limited and uses a single wavelength."
+    ],
+    "validity_conditions": "Returns an angle in radians under the small-angle convention; atmospheric seeing and instrument sampling are not included.",
+    "verification_status": "partially_verified",
+    "variables": [
+      {
+        "symbol": "theta",
+        "name": "minimum angular separation",
+        "unit": "radian",
+        "physical_dimension": "dimensionless",
+        "role": "output"
+      },
+      {
+        "symbol": "lam",
+        "name": "observed wavelength",
+        "unit": "meter",
+        "physical_dimension": "length",
+        "role": "input"
+      },
+      {
+        "symbol": "D",
+        "name": "aperture diameter",
+        "unit": "meter",
+        "physical_dimension": "length",
+        "role": "input"
+      }
+    ]
+  },
+  {
+    "concept_name": "Exoplanet transit",
+    "primary_source_citation": "OpenStax, Astronomy 2e, Section 21.4: Planets beyond the Solar System: Search and Discovery",
+    "primary_source_section": "21.4, Example 21.1: Transit Depth",
+    "name": "Approximate exoplanet transit depth",
+    "category": "exoplanet_science",
+    "formula": "delta = (Rplanet/Rstar)^2",
+    "expression": "delta - (Rp/Rstar)**2",
+    "description": "Fractional stellar light blocked in the uniform-disk approximation.",
+    "assumptions": [
+      "The planet is an opaque circular disk fully projected against the star.",
+      "The stellar surface brightness is uniform."
+    ],
+    "validity_conditions": "Limb darkening, transit geometry, and other photometric effects are neglected.",
+    "verification_status": "partially_verified",
+    "variables": [
+      {
+        "symbol": "delta",
+        "name": "fractional transit depth",
+        "unit": "dimensionless",
+        "physical_dimension": "dimensionless",
+        "role": "output"
+      },
+      {
+        "symbol": "Rp",
+        "name": "planet radius",
+        "unit": "meter",
+        "physical_dimension": "length",
+        "role": "input"
+      },
+      {
+        "symbol": "Rstar",
+        "name": "stellar radius",
+        "unit": "meter",
+        "physical_dimension": "length",
+        "role": "input"
+      }
+    ]
+  },
+  {
+    "concept_name": "Gravitational-wave chirp mass",
+    "primary_source_citation": "Abbott et al., Properties of the Binary Neutron Star Merger GW170817, Physical Review X 9, 011001",
+    "name": "Binary chirp mass",
+    "category": "gravitational_wave_astronomy",
+    "formula": "Mc = (m1*m2)^(3/5)/(m1+m2)^(1/5)",
+    "expression": "Mc - (m1*m2)**(3/5)/(m1+m2)**(1/5)",
+    "description": "Mass combination controlling the leading-order inspiral frequency evolution of a compact binary.",
+    "assumptions": [
+      "m1 and m2 are positive component masses."
+    ],
+    "validity_conditions": "The formula defines a mass parameter; inferring it from a measured waveform requires a waveform model and uncertainty analysis.",
+    "verification_status": "partially_verified",
+    "variables": [
+      {
+        "symbol": "Mc",
+        "name": "chirp mass",
+        "unit": "kilogram",
+        "physical_dimension": "mass",
+        "role": "output"
+      },
+      {
+        "symbol": "m1",
+        "name": "primary component mass",
+        "unit": "kilogram",
+        "physical_dimension": "mass",
+        "role": "input"
+      },
+      {
+        "symbol": "m2",
+        "name": "secondary component mass",
+        "unit": "kilogram",
+        "physical_dimension": "mass",
+        "role": "input"
+      }
+    ]
+  },
+  {
+    "concept_name": "Radiative flux",
+    "primary_source_citation": "Science Olympiad Division C Astronomy: Complete Formula Reference",
+    "primary_source_page": "1",
+    "name": "Inverse-square luminosity and flux",
+    "category": "radiation",
+    "formula": "F = L/(4*pi*d^2)",
+    "expression": "F - L/(4*pi*d**2)",
+    "description": "Flux from isotropic luminosity at distance d in Euclidean space.",
+    "assumptions": [
+      "The source radiates isotropically.",
+      "Propagation losses, absorption, and cosmological effects are negligible."
+    ],
+    "validity_conditions": "Use luminosity distance and an appropriate spectral or bolometric definition when those effects matter.",
+    "verification_status": "unverified",
+    "variables": [
+      {
+        "symbol": "F",
+        "name": "received energy flux",
+        "unit": "watt / meter**2",
+        "physical_dimension": "power / area",
+        "role": "output"
+      },
+      {
+        "symbol": "L",
+        "name": "source luminosity",
+        "unit": "watt",
+        "physical_dimension": "power",
+        "role": "input"
+      },
+      {
+        "symbol": "d",
+        "name": "distance to source",
+        "unit": "meter",
+        "physical_dimension": "length",
+        "role": "input"
+      }
+    ]
+  },
+  {
+    "concept_name": "Doppler shift",
+    "primary_source_citation": "Science Olympiad Division C Astronomy: Complete Formula Reference",
+    "primary_source_page": "2",
+    "name": "Nonrelativistic radial Doppler velocity",
+    "category": "spectroscopy",
+    "formula": "v_r/c = (lambda_obs - lambda_rest)/lambda_rest",
+    "expression": "v - c*delta_lambda/lambda0",
+    "description": "Approximate radial velocity from a spectral wavelength shift.",
+    "assumptions": [
+      "The radial speed is much smaller than the speed of light.",
+      "Positive delta_lambda denotes a redshift and positive recession velocity."
+    ],
+    "validity_conditions": "Use a relativistic Doppler relation when the speed is not small compared with c.",
+    "verification_status": "unverified",
+    "variables": [
+      {
+        "symbol": "v",
+        "name": "radial velocity",
+        "unit": "meter / second",
+        "physical_dimension": "velocity",
+        "role": "output"
+      },
+      {
+        "symbol": "c",
+        "name": "speed of light in vacuum",
+        "unit": "meter / second",
+        "physical_dimension": "velocity",
+        "role": "constant",
+        "constant_symbol": "c",
+        "can_be_unknown": false
+      },
+      {
+        "symbol": "delta_lambda",
+        "name": "observed minus rest wavelength",
+        "unit": "meter",
+        "physical_dimension": "length",
+        "role": "input"
+      },
+      {
+        "symbol": "lambda0",
+        "name": "rest wavelength",
+        "unit": "meter",
+        "physical_dimension": "length",
+        "role": "input"
+      }
+    ]
+  },
+  {
+    "concept_name": "Circular orbital speed",
+    "primary_source_citation": "Science Olympiad Division C Astronomy: Complete Formula Reference",
+    "primary_source_page": "4",
+    "name": "Circular orbit speed from period",
+    "category": "orbital_mechanics",
+    "formula": "v = 2*pi*a/P",
+    "expression": "v_orbit - 2*pi*a/P",
+    "description": "Speed for uniform circular motion with orbital radius a and period P.",
+    "assumptions": [
+      "The orbit is circular and the speed is constant."
+    ],
+    "validity_conditions": "For an eccentric orbit, instantaneous speed varies with orbital position.",
+    "verification_status": "unverified",
+    "variables": [
+      {
+        "symbol": "v_orbit",
+        "name": "orbital speed",
+        "unit": "meter / second",
+        "physical_dimension": "velocity",
+        "role": "output"
+      },
+      {
+        "symbol": "a",
+        "name": "orbital radius",
+        "unit": "meter",
+        "physical_dimension": "length",
+        "role": "input"
+      },
+      {
+        "symbol": "P",
+        "name": "orbital period",
+        "unit": "second",
+        "physical_dimension": "time",
+        "role": "input"
+      }
+    ]
+  },
+  {
+    "concept_name": "Vis-viva equation",
+    "primary_source_citation": "Science Olympiad Division C Astronomy: Complete Formula Reference",
+    "primary_source_page": "4",
+    "name": "Vis-viva orbital speed",
+    "category": "orbital_mechanics",
+    "formula": "v = sqrt(G*M*(2/r - 1/a))",
+    "expression": "v - sqrt(G*M*(2/r - 1/a))",
+    "description": "Nonnegative speed magnitude for a Keplerian two-body orbit.",
+    "assumptions": [
+      "The orbit is governed by a point-mass central gravitational field.",
+      "a is the orbit's semimajor axis and r is the instantaneous separation.",
+      "The returned speed is the nonnegative magnitude."
+    ],
+    "validity_conditions": "Perturbations and relativistic corrections are neglected.",
+    "verification_status": "unverified",
+    "variables": [
+      {
+        "symbol": "v",
+        "name": "orbital speed",
+        "unit": "meter / second",
+        "physical_dimension": "velocity",
+        "role": "output"
+      },
+      {
+        "symbol": "G",
+        "name": "Newtonian constant of gravitation",
+        "unit": "meter**3 / kilogram / second**2",
+        "physical_dimension": "length**3 / mass / time**2",
+        "role": "constant",
+        "constant_symbol": "G",
+        "can_be_unknown": false
+      },
+      {
+        "symbol": "M",
+        "name": "central mass",
+        "unit": "kilogram",
+        "physical_dimension": "mass",
+        "role": "input"
+      },
+      {
+        "symbol": "r",
+        "name": "instantaneous orbital separation",
+        "unit": "meter",
+        "physical_dimension": "length",
+        "role": "input"
+      },
+      {
+        "symbol": "a",
+        "name": "orbital semimajor axis",
+        "unit": "meter",
+        "physical_dimension": "length",
+        "role": "input"
+      }
+    ]
+  },
+  {
+    "concept_name": "Free-fall timescale",
+    "primary_source_citation": "Science Olympiad Division C Astronomy: Complete Formula Reference",
+    "primary_source_page": "3",
+    "name": "Uniform-sphere free-fall time",
+    "category": "stellar_structure",
+    "formula": "t_ff = sqrt(3*pi/(32*G*rho))",
+    "expression": "t_ff - sqrt(3*pi/(32*G*rho))",
+    "description": "Pressure-free collapse time for an ideal uniform-density sphere.",
+    "assumptions": [
+      "The sphere has uniform density and begins from rest.",
+      "Pressure and rotation do not oppose collapse."
+    ],
+    "validity_conditions": "This idealized timescale is not a general stellar dynamical or thermal timescale.",
+    "verification_status": "unverified",
+    "variables": [
+      {
+        "symbol": "t_ff",
+        "name": "free-fall time",
+        "unit": "second",
+        "physical_dimension": "time",
+        "role": "output"
+      },
+      {
+        "symbol": "G",
+        "name": "Newtonian constant of gravitation",
+        "unit": "meter**3 / kilogram / second**2",
+        "physical_dimension": "length**3 / mass / time**2",
+        "role": "constant",
+        "constant_symbol": "G",
+        "can_be_unknown": false
+      },
+      {
+        "symbol": "rho",
+        "name": "mean mass density",
+        "unit": "kilogram / meter**3",
+        "physical_dimension": "mass / length**3",
+        "role": "input"
+      }
+    ]
+  },
+  {
+    "concept_name": "Galaxy rotation curve",
+    "primary_source_citation": "Science Olympiad Division C Astronomy: Complete Formula Reference",
+    "primary_source_page": "5",
+    "name": "Enclosed mass from circular rotation",
+    "category": "galaxy_dynamics",
+    "formula": "M(<r) = v^2*r/G",
+    "expression": "M - v_rot**2*r/G",
+    "description": "Approximate enclosed mass inferred from circular speed at radius r.",
+    "assumptions": [
+      "The tracer moves on a circular orbit.",
+      "The gravitating mass distribution is treated as spherical."
+    ],
+    "validity_conditions": "For flattened galaxy disks this is an approximation; the mass profile is not inferred without rotation data.",
+    "verification_status": "unverified",
+    "variables": [
+      {
+        "symbol": "M",
+        "name": "enclosed mass",
+        "unit": "kilogram",
+        "physical_dimension": "mass",
+        "role": "output"
+      },
+      {
+        "symbol": "v_rot",
+        "name": "circular rotation speed",
+        "unit": "meter / second",
+        "physical_dimension": "velocity",
+        "role": "input"
+      },
+      {
+        "symbol": "r",
+        "name": "galactocentric radius",
+        "unit": "meter",
+        "physical_dimension": "length",
+        "role": "input"
+      },
+      {
+        "symbol": "G",
+        "name": "Newtonian constant of gravitation",
+        "unit": "meter**3 / kilogram / second**2",
+        "physical_dimension": "length**3 / mass / time**2",
+        "role": "constant",
+        "constant_symbol": "G",
+        "can_be_unknown": false
+      }
+    ]
+  },
+  {
+    "concept_name": "Pulsar characteristic age",
+    "primary_source_citation": "Science Olympiad Division C Astronomy: Complete Formula Reference",
+    "primary_source_page": "4",
+    "name": "Pulsar characteristic age",
+    "category": "compact_objects",
+    "formula": "tau_c = P/(2*Pdot)",
+    "expression": "tau_c - P/(2*Pdot)",
+    "description": "Idealized characteristic age from a pulsar's current period and period derivative.",
+    "assumptions": [
+      "The spin-down torque follows a constant braking index of three.",
+      "The birth period is negligible relative to the current period."
+    ],
+    "validity_conditions": "It need not equal the true age when those assumptions do not hold.",
+    "verification_status": "unverified",
+    "variables": [
+      {
+        "symbol": "tau_c",
+        "name": "characteristic age",
+        "unit": "second",
+        "physical_dimension": "time",
+        "role": "output"
+      },
+      {
+        "symbol": "P",
+        "name": "rotation period",
+        "unit": "second",
+        "physical_dimension": "time",
+        "role": "input"
+      },
+      {
+        "symbol": "Pdot",
+        "name": "period derivative",
+        "unit": "second / second",
+        "physical_dimension": "dimensionless",
+        "role": "input"
+      }
+    ]
+  },
+  {
+    "concept_name": "Virial theorem",
+    "primary_source_citation": "Science Olympiad Division C Astronomy 2027: Advanced Deep Reading",
+    "primary_source_page": "1",
+    "primary_source_section": "A.1, Hydrostatic equilibrium and the virial theorem",
+    "name": "Scalar virial equilibrium",
+    "category": "stellar_structure",
+    "formula": "2*K + U = 0",
+    "expression": "2*K + U",
+    "description": "Simplified scalar virial relation between kinetic energy and gravitational potential energy.",
+    "assumptions": [
+      "The system is bound and in the applicable time-averaged equilibrium state."
+    ],
+    "validity_conditions": "The simple form is not a universal instantaneous relation for every gravitating system.",
+    "verification_status": "unverified",
+    "variables": [
+      {
+        "symbol": "K",
+        "name": "kinetic or thermal energy term",
+        "unit": "joule",
+        "physical_dimension": "energy",
+        "role": "output"
+      },
+      {
+        "symbol": "U",
+        "name": "potential energy term",
+        "unit": "joule",
+        "physical_dimension": "energy",
+        "role": "input"
+      }
+    ]
+  }
+]

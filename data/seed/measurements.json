@@ -1,0 +1,41 @@
+[
+  {
+    "object_name": "Andromeda Galaxy",
+    "property_name": "distance",
+    "value": "2.5e6",
+    "unit": "light_year",
+    "measurement_method": "reported distance; method not specified in this reference",
+    "source_citation": "NASA Hubble Messier Catalog: Messier 31",
+    "notes": "NASA Hubble page reports 2.5 million light-years; no uncertainty is given on this page.",
+    "verification_status": "partially_verified"
+  },
+  {
+    "object_name": "Andromeda Galaxy",
+    "property_name": "apparent_magnitude",
+    "value": "3.1",
+    "unit": "dimensionless",
+    "source_citation": "NASA Hubble Messier Catalog: Messier 31",
+    "notes": "NASA Hubble page reports apparent magnitude 3.1; passband is not specified in the displayed field.",
+    "verification_status": "partially_verified"
+  },
+  {
+    "object_name": "Whirlpool Galaxy",
+    "property_name": "distance",
+    "value": "31e6",
+    "unit": "light_year",
+    "measurement_method": "reported distance; method not specified in this reference",
+    "source_citation": "NASA Hubble Messier Catalog: Messier 51",
+    "notes": "NASA Hubble page reports 31 million light-years; no uncertainty is given on this page.",
+    "verification_status": "partially_verified"
+  },
+  {
+    "object_name": "M82",
+    "property_name": "distance",
+    "value": "12e6",
+    "unit": "light_year",
+    "measurement_method": "reported distance; method not specified in this reference",
+    "source_citation": "NASA Hubble Messier Catalog: Messier 82",
+    "notes": "NASA Hubble page reports 12 million light-years; no uncertainty is given on this page.",
+    "verification_status": "partially_verified"
+  }
+]

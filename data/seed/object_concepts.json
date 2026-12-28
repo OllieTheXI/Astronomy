@@ -1,0 +1,13 @@
+[
+  {"object_name": "Andromeda Galaxy", "concept_name": "Spiral galaxy", "relationship_type": "example", "source_citation": "NASA Hubble Messier Catalog: Messier 31"},
+  {"object_name": "Whirlpool Galaxy", "concept_name": "Spiral galaxy", "relationship_type": "example", "source_citation": "NASA Hubble Messier Catalog: Messier 51"},
+  {"object_name": "Whirlpool Galaxy", "concept_name": "Galaxy interaction", "relationship_type": "example", "source_citation": "NASA Hubble Messier Catalog: Messier 51"},
+  {"object_name": "M82", "concept_name": "Starburst galaxy", "relationship_type": "example", "source_citation": "NASA Hubble Messier Catalog: Messier 82"},
+  {"object_name": "M82 X-1", "concept_name": "Ultraluminous X-ray source", "relationship_type": "instance", "source_citation": "NASA: Ultraluminous X-ray Sources in M82 Galaxy"},
+  {"object_name": "M82 X-2", "concept_name": "Pulsar", "relationship_type": "instance", "source_citation": "NASA: Ultraluminous X-ray Sources in M82 Galaxy"},
+  {"object_name": "SN 2014J", "concept_name": "Type Ia supernova", "relationship_type": "instance", "source_citation": "NASA Technical Reports Server: The Rise of SN 2014J in the Nearby Galaxy M 82"},
+  {"object_name": "GW170817", "concept_name": "Gravitational wave", "relationship_type": "event", "source_citation": "LIGO Scientific Collaboration et al., GW170817: Observation of Gravitational Waves from a Binary Neutron Star Inspiral"},
+  {"object_name": "Cartwheel Galaxy", "concept_name": "Ring galaxy", "relationship_type": "example", "source_citation": "ESA/Webb: Webb Captures Stellar Gymnastics in the Cartwheel Galaxy"},
+  {"object_name": "NGC 1569", "concept_name": "Starburst galaxy", "relationship_type": "example", "source_citation": "NASA Hubble: Starburst Galaxy NGC 1569"},
+  {"object_name": "MCG+07-33-027", "concept_name": "Starburst galaxy", "relationship_type": "example", "source_citation": "NASA Hubble: Hubble Spots a Secluded Starburst Galaxy (MCG+07-33-027)"}
+]

@@ -1,0 +1,74 @@
+[
+  {
+    "concept_name": "Stellar parallax",
+    "term": "trigonometric parallax"
+  },
+  {
+    "concept_name": "Kepler's laws of planetary motion",
+    "term": "Kepler's laws"
+  },
+  {
+    "concept_name": "Galaxy interaction",
+    "term": "interacting galaxies"
+  },
+  {
+    "concept_name": "Ultraluminous X-ray source",
+    "term": "ULX"
+  },
+  {
+    "concept_name": "Type Ia supernova",
+    "term": "thermonuclear supernova"
+  },
+  {
+    "concept_name": "Gravitational wave",
+    "term": "gravitational waves"
+  },
+  {
+    "concept_name": "Hubble's law",
+    "term": "Hubble law"
+  },
+  {
+    "concept_name": "Rayleigh criterion",
+    "term": "diffraction limit"
+  },
+  {
+    "concept_name": "Exoplanet transit",
+    "term": "transit depth"
+  },
+  {
+    "concept_name": "Gravitational-wave chirp mass",
+    "term": "chirp mass"
+  },
+  {
+    "concept_name": "Radiative flux",
+    "term": "inverse-square flux"
+  },
+  {
+    "concept_name": "Doppler shift",
+    "term": "radial velocity from wavelength shift"
+  },
+  {
+    "concept_name": "Circular orbital speed",
+    "term": "orbital velocity"
+  },
+  {
+    "concept_name": "Vis-viva equation",
+    "term": "vis viva"
+  },
+  {
+    "concept_name": "Free-fall timescale",
+    "term": "free-fall time"
+  },
+  {
+    "concept_name": "Galaxy rotation curve",
+    "term": "enclosed mass from rotation speed"
+  },
+  {
+    "concept_name": "Pulsar characteristic age",
+    "term": "characteristic pulsar age"
+  },
+  {
+    "concept_name": "Virial theorem",
+    "term": "virial relation"
+  }
+]

@@ -8,13 +8,24 @@ version = "0.1.0"
 description = "A foundational Python package for AstroSolver."
 readme = "README.md"
 requires-python = ">=3.10"
-dependencies = []
+dependencies = ["pint>=0.23", "sympy>=1.12"]
+
+[project.scripts]
+astrosolver = "astrosolver.cli:main"
 
 [project.optional-dependencies]
 test = ["pytest>=7"]
+sources = ["pypdf>=5.1"]
 
 [tool.setuptools]
 package-dir = {"" = "src"}
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.data-files]
+"share/astrosolver/seed" = ["data/seed/*.json"]
+"share/astrosolver/sources" = [
+    "data/sources/manifest.json",
+    "data/sources/README.md",
+]

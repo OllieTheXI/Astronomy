@@ -1,0 +1,13 @@
+[
+  {"equation_name": "Parsec distance from annual parallax", "source_citation": "OpenStax, Astronomy 2e, Section 19.2: Surveying the Stars", "source_role": "derivation", "section": "19.2"},
+  {"equation_name": "Newtonian two-body Kepler third law", "source_citation": "OpenStax, Astronomy 2e, Section 3.1: The Laws of Planetary Motion", "source_role": "background", "section": "3.1"},
+  {"equation_name": "Distance modulus", "source_citation": "OpenStax, Astronomy 2e, Section 19.2: Surveying the Stars", "source_role": "method", "section": "19.2"},
+  {"equation_name": "Wien wavelength displacement law", "source_citation": "NIST, CODATA Recommended Values of the Fundamental Physical Constants: 2022", "source_role": "constant definition"},
+  {"equation_name": "Stefan-Boltzmann luminosity", "source_citation": "NIST, CODATA Recommended Values of the Fundamental Physical Constants: 2022", "source_role": "constant definition"},
+  {"equation_name": "Inverse-square luminosity and flux", "source_citation": "OpenStax, Astronomy 2e, Section 17.1: The Brightness of Stars", "source_role": "textbook corroboration", "section": "17.1"},
+  {"equation_name": "Nonrelativistic radial Doppler velocity", "source_citation": "Science Olympiad Division C Astronomy 2027: Advanced Deep Reading", "source_role": "study guide", "page": "3", "section": "C.1, A spectrum reading routine"},
+  {"equation_name": "Circular orbit speed from period", "source_citation": "Science Olympiad Division C Astronomy 2027: Advanced Deep Reading", "source_role": "study guide", "page": "2", "section": "B.1, Orbits and masses"},
+  {"equation_name": "Uniform-sphere free-fall time", "source_citation": "Science Olympiad Division C Astronomy 2027: Advanced Deep Reading", "source_role": "related timescale discussion", "page": "1", "section": "A.2, Timescales"},
+  {"equation_name": "Pulsar characteristic age", "source_citation": "Science Olympiad Division C Astronomy 2027: Advanced Deep Reading", "source_role": "study guide", "page": "5", "section": "D.2, Pulsars: spin-down, characteristic age, magnetic field"},
+  {"equation_name": "Scalar virial equilibrium", "source_citation": "Science Olympiad Division C Astronomy: Complete Formula Reference", "source_role": "study guide", "page": "3", "section": "4, Stellar structure and evolution"}
+]

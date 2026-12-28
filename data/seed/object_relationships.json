@@ -1,0 +1,44 @@
+[
+  {
+    "source_object_name": "M82",
+    "target_object_name": "M82 X-1",
+    "relationship_type": "hosts",
+    "source_citation": "NASA: Ultraluminous X-ray Sources in M82 Galaxy",
+    "confidence_or_status": "reported"
+  },
+  {
+    "source_object_name": "M82",
+    "target_object_name": "M82 X-2",
+    "relationship_type": "hosts",
+    "source_citation": "NASA: Ultraluminous X-ray Sources in M82 Galaxy",
+    "confidence_or_status": "reported"
+  },
+  {
+    "source_object_name": "M82",
+    "target_object_name": "SN 2014J",
+    "relationship_type": "hosts",
+    "source_citation": "NASA Technical Reports Server: The Rise of SN 2014J in the Nearby Galaxy M 82",
+    "confidence_or_status": "reported"
+  },
+  {
+    "source_object_name": "Whirlpool Galaxy",
+    "target_object_name": "NGC 5195",
+    "relationship_type": "interacts_with",
+    "source_citation": "NASA Hubble Messier Catalog: Messier 51",
+    "confidence_or_status": "reported"
+  },
+  {
+    "source_object_name": "Antennae Galaxies",
+    "target_object_name": "NGC 4038",
+    "relationship_type": "member_of_pair",
+    "source_citation": "NASA Hubble: Antennae Galaxies (NGC 4038 and NGC 4039)",
+    "confidence_or_status": "reported"
+  },
+  {
+    "source_object_name": "Antennae Galaxies",
+    "target_object_name": "NGC 4039",
+    "relationship_type": "member_of_pair",
+    "source_citation": "NASA Hubble: Antennae Galaxies (NGC 4038 and NGC 4039)",
+    "confidence_or_status": "reported"
+  }
+]

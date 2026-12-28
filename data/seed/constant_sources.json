@@ -1,0 +1,7 @@
+[
+  {
+    "constant_symbol": "M_sun_approx",
+    "source_citation": "NIST, CODATA Recommended Values of the Fundamental Physical Constants: 2022",
+    "source_role": "measured conversion input"
+  }
+]

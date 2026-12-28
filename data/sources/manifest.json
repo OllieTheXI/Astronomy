@@ -1,0 +1,170 @@
+{
+  "manifest_version": 1,
+  "documents": [
+    {
+      "document_key": "scioly-astronomy-2027-advanced-reading",
+      "source_citation": "Science Olympiad Division C Astronomy 2027: Advanced Deep Reading",
+      "title": "Science Olympiad Division C Astronomy 2027: Advanced Deep Reading",
+      "filename": "Astronomy_DivC_2027_Advanced_Deep_Reading (2).pdf",
+      "relative_path": null,
+      "canonical_url": null,
+      "sha256": null,
+      "license_id": null,
+      "reuse_status": "unknown",
+      "reuse_notes": "Reuse and redistribution permissions have not been independently established. Keep the file outside the repository and do not extract or index its text until permission is confirmed.",
+      "extraction_status": "not_started",
+      "locators": [
+        {
+          "record_type": "equation",
+          "record_name": "Scalar virial equilibrium",
+          "page": "1",
+          "section": "A.1, Hydrostatic equilibrium and the virial theorem"
+        }
+      ]
+    },
+    {
+      "document_key": "scioly-astronomy-formula-reference",
+      "source_citation": "Science Olympiad Division C Astronomy: Complete Formula Reference",
+      "title": "Science Olympiad Division C Astronomy: Complete Formula Reference",
+      "filename": "Astronomy_DivC_Complete_Formula_Reference.pdf",
+      "relative_path": null,
+      "canonical_url": null,
+      "sha256": null,
+      "license_id": null,
+      "reuse_status": "unknown",
+      "reuse_notes": "Reuse and redistribution permissions have not been independently established. Keep the file outside the repository and do not extract or index its text until permission is confirmed.",
+      "extraction_status": "not_started",
+      "locators": [
+        {
+          "record_type": "equation",
+          "record_name": "Inverse-square luminosity and flux",
+          "page": "1"
+        },
+        {
+          "record_type": "equation",
+          "record_name": "Nonrelativistic radial Doppler velocity",
+          "page": "2"
+        },
+        {
+          "record_type": "equation",
+          "record_name": "Uniform-sphere free-fall time",
+          "page": "3"
+        },
+        {
+          "record_type": "equation",
+          "record_name": "Circular orbit speed from period",
+          "page": "4"
+        },
+        {
+          "record_type": "equation",
+          "record_name": "Vis-viva orbital speed",
+          "page": "4"
+        },
+        {
+          "record_type": "equation",
+          "record_name": "Pulsar characteristic age",
+          "page": "4"
+        },
+        {
+          "record_type": "equation",
+          "record_name": "Enclosed mass from circular rotation",
+          "page": "5"
+        }
+      ]
+    },
+    {
+      "document_key": "scioly-astronomy-2027-dso-guide",
+      "source_citation": "Science Olympiad Division C Astronomy 2027: In-Depth DSO Guide",
+      "title": "Science Olympiad Division C Astronomy 2027: In-Depth DSO Guide",
+      "filename": "Astronomy_DivC_2027_DSO_InDepth (1).pdf",
+      "relative_path": null,
+      "canonical_url": null,
+      "sha256": null,
+      "license_id": null,
+      "reuse_status": "unknown",
+      "reuse_notes": "Reuse and redistribution permissions have not been independently established. Keep the file outside the repository and do not extract or index its text until permission is confirmed.",
+      "extraction_status": "not_started",
+      "locators": [
+        {
+          "record_type": "object",
+          "record_name": "Andromeda Galaxy",
+          "section": "1, Andromeda Galaxy (M31 / NGC 224)"
+        },
+        {
+          "record_type": "object",
+          "record_name": "Sombrero Galaxy",
+          "section": "2, Sombrero Galaxy (M104 / NGC 4594)"
+        },
+        {
+          "record_type": "object",
+          "record_name": "Whirlpool Galaxy",
+          "section": "3, M51 - Whirlpool Galaxy"
+        },
+        {
+          "record_type": "object",
+          "record_name": "NGC 4536",
+          "section": "4, NGC 4536"
+        },
+        {
+          "record_type": "object",
+          "record_name": "MCG+07-33-027",
+          "section": "5, MCG+07-33-027"
+        },
+        {
+          "record_type": "object",
+          "record_name": "NGC 1569",
+          "section": "6, NGC 1569"
+        },
+        {
+          "record_type": "object",
+          "record_name": "Antennae Galaxies",
+          "section": "7, Antennae Galaxies (NGC 4038 / NGC 4039)"
+        },
+        {
+          "record_type": "object",
+          "record_name": "Arp 143",
+          "section": "8, Arp 143"
+        },
+        {
+          "record_type": "object",
+          "record_name": "Arp 147",
+          "section": "9, Arp 147"
+        },
+        {
+          "record_type": "object",
+          "record_name": "Cartwheel Galaxy",
+          "section": "10, Cartwheel Galaxy"
+        },
+        {
+          "record_type": "object",
+          "record_name": "M82",
+          "section": "11, M82"
+        },
+        {
+          "record_type": "object",
+          "record_name": "GW170817",
+          "section": "12, GW170817 (host galaxy NGC 4993)"
+        },
+        {
+          "record_type": "object",
+          "record_name": "Terzan 5",
+          "section": "13, Terzan 5"
+        }
+      ]
+    },
+    {
+      "document_key": "openstax-astronomy-2e-local-copy",
+      "source_citation": "OpenStax, Astronomy 2e: local PDF reference copy",
+      "title": "OpenStax Astronomy 2e",
+      "filename": "astronomy-2e_-_WEB (1).pdf",
+      "relative_path": null,
+      "canonical_url": "https://openstax.org/books/astronomy-2e/pages/index",
+      "sha256": null,
+      "license_id": "CC BY-NC-SA 4.0",
+      "reuse_status": "conditional",
+      "reuse_notes": "The OpenStax Astronomy 2e preface identifies CC BY-NC-SA 4.0 terms. Any redistribution or derivative text must satisfy attribution, noncommercial, and share-alike requirements. The 163 MB local PDF is not bundled or indexed by default.",
+      "extraction_status": "not_started",
+      "locators": []
+    }
+  ]
+}

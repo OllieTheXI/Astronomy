@@ -1,0 +1,13 @@
+[
+  {"concept_name": "Stellar parallax", "source_citation": "OpenStax, Astronomy 2e, Section 19.2: Surveying the Stars", "source_role": "definition", "section": "19.2"},
+  {"concept_name": "Kepler's laws of planetary motion", "source_citation": "OpenStax, Astronomy 2e, Section 3.1: The Laws of Planetary Motion", "source_role": "definition", "section": "3.1"},
+  {"concept_name": "Spiral galaxy", "source_citation": "NASA Hubble Messier Catalog: Messier 51", "source_role": "example"},
+  {"concept_name": "Galaxy interaction", "source_citation": "NASA Hubble Messier Catalog: Messier 51", "source_role": "example"},
+  {"concept_name": "Starburst galaxy", "source_citation": "NASA Hubble Messier Catalog: Messier 82", "source_role": "example"},
+  {"concept_name": "Ultraluminous X-ray source", "source_citation": "NASA: Ultraluminous X-ray Sources in M82 Galaxy", "source_role": "definition"},
+  {"concept_name": "Pulsar", "source_citation": "NASA: Ultraluminous X-ray Sources in M82 Galaxy", "source_role": "example"},
+  {"concept_name": "Type Ia supernova", "source_citation": "NASA Technical Reports Server: The Rise of SN 2014J in the Nearby Galaxy M 82", "source_role": "example"},
+  {"concept_name": "Gravitational wave", "source_citation": "LIGO Scientific Collaboration et al., GW170817: Observation of Gravitational Waves from a Binary Neutron Star Inspiral", "source_role": "observation"},
+  {"concept_name": "Ring galaxy", "source_citation": "ESA/Webb: Webb Captures Stellar Gymnastics in the Cartwheel Galaxy", "source_role": "example"},
+  {"concept_name": "Galaxy distance", "source_citation": "OpenStax, Astronomy 2e, Section 19.2: Surveying the Stars", "source_role": "method"}
+]

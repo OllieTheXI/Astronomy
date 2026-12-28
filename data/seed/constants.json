@@ -1,0 +1,104 @@
+[
+  {
+    "concept_name": "Newtonian gravity",
+    "primary_source_citation": "NIST, CODATA Recommended Values of the Fundamental Physical Constants: 2022",
+    "name": "Newtonian constant of gravitation",
+    "symbol": "G",
+    "value": "6.67430e-11",
+    "unit": "meter**3 / kilogram / second**2",
+    "uncertainty": "0.00015e-11",
+    "constant_type": "measured",
+    "description": "CODATA 2022 recommended value.",
+    "precision_status": "measured"
+  },
+  {
+    "concept_name": "Physical constant",
+    "primary_source_citation": "NIST, CODATA Recommended Values of the Fundamental Physical Constants: 2022",
+    "name": "Speed of light in vacuum",
+    "symbol": "c",
+    "value": "299792458",
+    "unit": "meter / second",
+    "constant_type": "exact",
+    "description": "Exact SI-defined speed of light in vacuum.",
+    "precision_status": "exact"
+  },
+  {
+    "concept_name": "Blackbody radiation",
+    "primary_source_citation": "NIST, CODATA Recommended Values of the Fundamental Physical Constants: 2022",
+    "name": "Stefan-Boltzmann constant",
+    "symbol": "sigma",
+    "value": "5.670374419184429453970996731889230e-8",
+    "unit": "watt / meter**2 / kelvin**4",
+    "constant_type": "derived_exact",
+    "description": "Rounded finite decimal representation of the CODATA 2022 value computed from exact defining constants.",
+    "precision_status": "approximate"
+  },
+  {
+    "concept_name": "Physical constant",
+    "primary_source_citation": "Prša et al., IAU 2015 Resolution B3: Recommended nominal conversion constants for selected solar and planetary properties",
+    "name": "Nominal solar radius conversion constant",
+    "symbol": "R_sun_nominal",
+    "value": "6.957e8",
+    "unit": "meter",
+    "constant_type": "defined_conversion",
+    "description": "IAU nominal solar radius used as an exact conversion factor, not a claim about the measured photospheric radius.",
+    "precision_status": "exact"
+  },
+  {
+    "concept_name": "Physical constant",
+    "primary_source_citation": "Prša et al., IAU 2015 Resolution B3: Recommended nominal conversion constants for selected solar and planetary properties",
+    "name": "Nominal solar luminosity conversion constant",
+    "symbol": "L_sun_nominal",
+    "value": "3.828e26",
+    "unit": "watt",
+    "constant_type": "defined_conversion",
+    "description": "IAU nominal solar luminosity used as an exact conversion factor, not a claim about the instantaneous measured solar luminosity.",
+    "precision_status": "exact"
+  },
+  {
+    "concept_name": "Blackbody radiation",
+    "primary_source_citation": "NIST, CODATA Recommended Values of the Fundamental Physical Constants: 2022",
+    "name": "Wien wavelength displacement constant",
+    "symbol": "b_wien",
+    "value": "2.897771955e-3",
+    "unit": "meter * kelvin",
+    "constant_type": "derived_exact",
+    "description": "Rounded decimal form of the exact 2022 CODATA Wien wavelength displacement constant.",
+    "precision_status": "approximate"
+  },
+  {
+    "concept_name": "Stellar parallax",
+    "primary_source_citation": "OpenStax, Astronomy 2e, Section 19.2: Surveying the Stars",
+    "primary_source_section": "19.2, Distances to Stars",
+    "name": "Parsec-arcsecond product conversion",
+    "symbol": "pc_arcsec",
+    "value": "1",
+    "unit": "parsec * arcsecond",
+    "constant_type": "defined_conversion",
+    "description": "Conventional product used to express the reciprocal parsec relation with parallax in arcseconds.",
+    "precision_status": "exact"
+  },
+  {
+    "concept_name": "Galaxy distance",
+    "primary_source_citation": "OpenStax, Astronomy 2e, Section 19.2: Surveying the Stars",
+    "name": "Absolute magnitude reference distance",
+    "symbol": "d_ref_10pc",
+    "value": "10",
+    "unit": "parsec",
+    "constant_type": "defined_reference",
+    "description": "Ten parsecs, the reference distance in the definition of absolute magnitude.",
+    "precision_status": "exact"
+  },
+  {
+    "concept_name": "Newtonian gravity",
+    "primary_source_citation": "Prša et al., IAU 2015 Resolution B3: Recommended nominal conversion constants for selected solar and planetary properties",
+    "name": "Approximate solar mass conversion",
+    "symbol": "M_sun_approx",
+    "value": "1.98841e30",
+    "unit": "kilogram",
+    "uncertainty": "4.5e25",
+    "constant_type": "derived",
+    "description": "Approximate mass obtained by dividing the IAU nominal solar gravitational parameter by the measured CODATA 2022 Newtonian constant of gravitation. This is not an exact nominal solar mass.",
+    "precision_status": "approximate"
+  }
+]
