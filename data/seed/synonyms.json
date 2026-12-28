@@ -70,5 +70,25 @@
   {
     "concept_name": "Virial theorem",
     "term": "virial relation"
+  },
+  {
+    "concept_name": "Astronomical unit",
+    "term": "distance from Earth to the Sun"
+  },
+  {
+    "concept_name": "Astronomical unit",
+    "term": "distance between Earth and the Sun"
+  },
+  {
+    "concept_name": "Astronomical unit",
+    "term": "Earth-Sun distance"
+  },
+  {
+    "concept_name": "Astronomical unit",
+    "term": "mean Earth-Sun distance"
+  },
+  {
+    "concept_name": "Astronomical unit",
+    "term": "average Earth-Sun distance"
   }
 ]

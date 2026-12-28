@@ -1,4 +1,4 @@
-"""Run AstroSolver as a command-line application."""
+"""Run the AstroSolver desktop interface or command-line workflows."""
 
 from astrosolver.cli import main
 

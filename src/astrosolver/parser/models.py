@@ -1,6 +1,6 @@
 """Immutable result types used by the deterministic question parser."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 @dataclass(frozen=True)
@@ -57,6 +57,13 @@ class EquationMatch:
 
 
 @dataclass(frozen=True)
+class FactLookupIntent:
+    object_names: list[str]
+    property_name: str
+    is_comparison: bool
+
+
+@dataclass(frozen=True)
 class ParsedQuestion:
     original_text: str
     normalized_text: str
@@ -69,3 +76,18 @@ class ParsedQuestion:
     target_symbol: str | None
     target_candidates: tuple[str, ...]
     ambiguities: tuple[str, ...]
+    fact_lookup_intent: FactLookupIntent = field(
+        default_factory=lambda: FactLookupIntent([], "generic", False)
+    )
+
+    @property
+    def object_names(self) -> list[str]:
+        return self.fact_lookup_intent.object_names
+
+    @property
+    def property_name(self) -> str:
+        return self.fact_lookup_intent.property_name
+
+    @property
+    def is_comparison(self) -> bool:
+        return self.fact_lookup_intent.is_comparison

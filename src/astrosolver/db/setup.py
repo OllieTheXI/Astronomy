@@ -11,7 +11,8 @@ from astrosolver.db.migrations.v1_to_v2 import (
 from astrosolver.db.migrations.v2_to_v4 import migrate_v2_to_v4
 from astrosolver.db.migrations.v3_to_v4 import migrate_v3_to_v4
 from astrosolver.db.migrations.v4_to_v5 import migrate_v4_to_v5
-from astrosolver.db.schema import SCHEMA_VERSION, V5_TABLES, execute_schema
+from astrosolver.db.migrations.v5_to_v6 import migrate_v5_to_v6
+from astrosolver.db.schema import SCHEMA_VERSION, V6_TABLES, execute_schema
 
 
 def connect(database: str | Path = "astrosolver.db") -> sqlite3.Connection:
@@ -50,6 +51,7 @@ def initialize(connection: sqlite3.Connection) -> None:
         def migrate_legacy() -> None:
             migrate_v1_to_v2(connection)
             migrate_v4_to_v5(connection)
+            migrate_v5_to_v6(connection)
 
         _run_transaction(connection, migrate_legacy)
         return
@@ -58,6 +60,7 @@ def initialize(connection: sqlite3.Connection) -> None:
         def migrate_v2() -> None:
             migrate_v2_to_v4(connection)
             migrate_v4_to_v5(connection)
+            migrate_v5_to_v6(connection)
 
         _run_transaction(connection, migrate_v2)
         return
@@ -66,14 +69,23 @@ def initialize(connection: sqlite3.Connection) -> None:
         def migrate_v3() -> None:
             migrate_v3_to_v4(connection)
             migrate_v4_to_v5(connection)
+            migrate_v5_to_v6(connection)
 
         _run_transaction(connection, migrate_v3)
         return
 
     if version == 4:
+        def migrate_v4() -> None:
+            migrate_v4_to_v5(connection)
+            migrate_v5_to_v6(connection)
+
+        _run_transaction(connection, migrate_v4)
+        return
+
+    if version == 5:
         _run_transaction(
             connection,
-            lambda: migrate_v4_to_v5(connection),
+            lambda: migrate_v5_to_v6(connection),
         )
         return
 
@@ -82,6 +94,7 @@ def initialize(connection: sqlite3.Connection) -> None:
         def initialize_new() -> None:
             execute_schema(connection)
             migrate_v4_to_v5(connection)
+            migrate_v5_to_v6(connection)
 
         _run_transaction(connection, initialize_new)
         return
@@ -90,6 +103,7 @@ def initialize(connection: sqlite3.Connection) -> None:
         def migrate_unversioned() -> None:
             migrate_v1_to_v2(connection)
             migrate_v4_to_v5(connection)
+            migrate_v5_to_v6(connection)
 
         _run_transaction(connection, migrate_unversioned)
         return
@@ -118,7 +132,7 @@ def _run_transaction(
 
 
 def _application_tables(connection: sqlite3.Connection) -> set[str]:
-    known_tables = tuple(V5_TABLES)
+    known_tables = tuple(V6_TABLES)
     placeholders = ", ".join("?" for _ in known_tables)
     rows = connection.execute(
         f"SELECT name FROM sqlite_master WHERE type = 'table' "
@@ -129,7 +143,7 @@ def _application_tables(connection: sqlite3.Connection) -> set[str]:
 
 
 def _validate_current_schema(connection: sqlite3.Connection) -> None:
-    missing = V5_TABLES - _application_tables(connection)
+    missing = V6_TABLES - _application_tables(connection)
     if missing:
         raise RuntimeError(
             f"Database is marked version {SCHEMA_VERSION} but is missing "
@@ -190,4 +204,21 @@ def _validate_current_schema(connection: sqlite3.Connection) -> None:
             "Database is marked version "
             f"{SCHEMA_VERSION} but has missing indexes: "
             f"{', '.join(sorted(missing_source_indexes))}"
+        )
+    measurement_columns = {
+        row[1]
+        for row in connection.execute("PRAGMA table_info(object_measurements)")
+    }
+    required_measurement_columns = {
+        "uncertainty_plus",
+        "uncertainty_minus",
+        "band",
+        "epoch",
+    }
+    missing_measurement_columns = required_measurement_columns - measurement_columns
+    if missing_measurement_columns:
+        raise RuntimeError(
+            "Database is marked version "
+            f"{SCHEMA_VERSION} but object_measurements is missing columns: "
+            f"{', '.join(sorted(missing_measurement_columns))}"
         )

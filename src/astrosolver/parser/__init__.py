@@ -3,6 +3,7 @@
 from astrosolver.parser.models import (
     ConceptMatch,
     EquationMatch,
+    FactLookupIntent,
     ObjectMatch,
     ParsedQuestion,
     ParsedQuantity,
@@ -16,6 +17,7 @@ from astrosolver.parser.unit_normalizer import normalize_unit
 __all__ = [
     "ConceptMatch",
     "EquationMatch",
+    "FactLookupIntent",
     "ObjectMatch",
     "ParsedQuestion",
     "ParsedQuantity",

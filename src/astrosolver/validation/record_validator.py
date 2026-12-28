@@ -12,11 +12,18 @@ from astrosolver.validation.unit_validator import validate_unit
 
 _DECIMAL_FIELDS = {
     "constants": {"value", "uncertainty"},
-    "object_measurements": {"value", "uncertainty"},
+    "object_measurements": {
+        "value",
+        "uncertainty",
+        "uncertainty_plus",
+        "uncertainty_minus",
+    },
     "calibrations": {
         "minimum_period",
         "maximum_period",
         "uncertainty",
+        "uncertainty_plus",
+        "uncertainty_minus",
     },
     "astronomical_objects": {
         "ra",

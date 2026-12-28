@@ -105,13 +105,26 @@ class KnowledgeRetriever:
         ).fetchall()
         measurements = self._fetch_all_dicts(
             """
-            SELECT property_name, value, unit, uncertainty,
-                   measurement_method, observation_date, source_page,
-                   source_chapter, source_section, notes,
-                   verification_status
+            SELECT object_measurements.property_name,
+                   object_measurements.value, object_measurements.unit,
+                   object_measurements.uncertainty,
+                   object_measurements.uncertainty_plus,
+                   object_measurements.uncertainty_minus,
+                   object_measurements.measurement_method,
+                   object_measurements.observation_date,
+                   object_measurements.band, object_measurements.epoch,
+                   sources.citation AS source_citation,
+                   object_measurements.source_page,
+                   object_measurements.source_chapter,
+                   object_measurements.source_section,
+                   object_measurements.notes,
+                   object_measurements.verification_status
             FROM object_measurements
-            WHERE object_id = ?
-            ORDER BY property_name, measurement_id
+            JOIN sources
+              ON sources.source_id = object_measurements.source_id
+            WHERE object_measurements.object_id = ?
+            ORDER BY object_measurements.property_name,
+                     object_measurements.measurement_id
             """,
             (object_id,),
         )

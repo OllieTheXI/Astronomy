@@ -75,6 +75,10 @@ class ObjectMeasurement:
     source_section: str | None
     notes: str | None
     verification_status: str
+    uncertainty_plus: str | None = None
+    uncertainty_minus: str | None = None
+    band: str | None = None
+    epoch: str | None = None
 
 
 @dataclass(frozen=True)
@@ -500,8 +504,12 @@ class ObjectRepository(Repository):
         source_id: int,
         *,
         uncertainty: str | None = None,
+        uncertainty_plus: str | None = None,
+        uncertainty_minus: str | None = None,
         measurement_method: str | None = None,
         observation_date: str | None = None,
+        band: str | None = None,
+        epoch: str | None = None,
         source_page: str | None = None,
         source_chapter: str | None = None,
         source_section: str | None = None,
@@ -512,6 +520,18 @@ class ObjectRepository(Repository):
         if uncertainty is not None:
             uncertainty = _validate_decimal_text(
                 uncertainty, "measurement uncertainty", nonnegative=True
+            )
+        if uncertainty_plus is not None:
+            uncertainty_plus = _validate_decimal_text(
+                uncertainty_plus,
+                "positive measurement uncertainty",
+                nonnegative=True,
+            )
+        if uncertainty_minus is not None:
+            uncertainty_minus = _validate_decimal_text(
+                uncertainty_minus,
+                "negative measurement uncertainty",
+                nonnegative=True,
             )
         return self._insert(
             "object_measurements",
@@ -530,6 +550,10 @@ class ObjectRepository(Repository):
                 "source_section",
                 "notes",
                 "verification_status",
+                "uncertainty_plus",
+                "uncertainty_minus",
+                "band",
+                "epoch",
             ),
             (
                 object_id,
@@ -545,6 +569,10 @@ class ObjectRepository(Repository):
                 source_section,
                 notes,
                 verification_status,
+                uncertainty_plus,
+                uncertainty_minus,
+                band,
+                epoch,
             ),
             ObjectMeasurement,
             "object measurement",
@@ -564,6 +592,23 @@ class ObjectRepository(Repository):
             "object_measurements", "measurement_id", ObjectMeasurement
         )
 
+    def get_object_measurements(
+        self,
+        object_id: int,
+    ) -> list[ObjectMeasurement]:
+        cursor = self._connection.execute(
+            """
+            SELECT * FROM object_measurements
+            WHERE object_id = ?
+            ORDER BY property_name, measurement_id
+            """,
+            (object_id,),
+        )
+        return [
+            _materialize(cursor, row, ObjectMeasurement)
+            for row in cursor.fetchall()
+        ]
+
     def update_object_measurement(
         self,
         measurement_id: int,
@@ -574,8 +619,12 @@ class ObjectRepository(Repository):
         unit: str,
         source_id: int,
         uncertainty: str | None = None,
+        uncertainty_plus: str | None = None,
+        uncertainty_minus: str | None = None,
         measurement_method: str | None = None,
         observation_date: str | None = None,
+        band: str | None = None,
+        epoch: str | None = None,
         source_page: str | None = None,
         source_chapter: str | None = None,
         source_section: str | None = None,
@@ -586,6 +635,18 @@ class ObjectRepository(Repository):
         if uncertainty is not None:
             uncertainty = _validate_decimal_text(
                 uncertainty, "measurement uncertainty", nonnegative=True
+            )
+        if uncertainty_plus is not None:
+            uncertainty_plus = _validate_decimal_text(
+                uncertainty_plus,
+                "positive measurement uncertainty",
+                nonnegative=True,
+            )
+        if uncertainty_minus is not None:
+            uncertainty_minus = _validate_decimal_text(
+                uncertainty_minus,
+                "negative measurement uncertainty",
+                nonnegative=True,
             )
         return self._update(
             "object_measurements",
@@ -605,6 +666,10 @@ class ObjectRepository(Repository):
                 "source_section",
                 "notes",
                 "verification_status",
+                "uncertainty_plus",
+                "uncertainty_minus",
+                "band",
+                "epoch",
             ),
             (
                 object_id,
@@ -620,6 +685,10 @@ class ObjectRepository(Repository):
                 source_section,
                 notes,
                 verification_status,
+                uncertainty_plus,
+                uncertainty_minus,
+                band,
+                epoch,
             ),
             ObjectMeasurement,
             "object measurement",

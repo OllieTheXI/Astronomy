@@ -2,7 +2,7 @@
 
 import sqlite3
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 V2_TABLES = frozenset(
     {
         "sources",
@@ -32,6 +32,7 @@ V3_TABLES = V2_TABLES | frozenset(
 V4_TABLES = V3_TABLES
 SOURCE_TABLES = frozenset({"source_documents", "source_pages"})
 V5_TABLES = V4_TABLES | SOURCE_TABLES
+V6_TABLES = V5_TABLES
 
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS sources (
@@ -257,8 +258,20 @@ CREATE TABLE IF NOT EXISTS object_measurements (
         (length(trim(uncertainty)) > 0 AND
          substr(trim(uncertainty), 1, 1) != '-')
     ),
+    uncertainty_plus TEXT CHECK (
+        uncertainty_plus IS NULL OR
+        (length(trim(uncertainty_plus)) > 0 AND
+         substr(trim(uncertainty_plus), 1, 1) != '-')
+    ),
+    uncertainty_minus TEXT CHECK (
+        uncertainty_minus IS NULL OR
+        (length(trim(uncertainty_minus)) > 0 AND
+         substr(trim(uncertainty_minus), 1, 1) != '-')
+    ),
     measurement_method TEXT,
     observation_date TEXT,
+    band TEXT,
+    epoch TEXT,
     source_id INTEGER NOT NULL
         REFERENCES sources(source_id) ON DELETE RESTRICT,
     source_page TEXT,

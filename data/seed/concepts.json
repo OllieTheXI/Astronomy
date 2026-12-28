@@ -214,5 +214,13 @@
     "detailed_explanation": "The seeded scalar form is a simplified equilibrium relation and should not be applied without checking the system assumptions.",
     "verification_status": "unverified",
     "source_citation": "Science Olympiad Division C Astronomy 2027: Advanced Deep Reading"
+  },
+  {
+    "name": "Astronomical unit",
+    "category": "distance_measurement",
+    "description": "The mean Earth-Sun distance is commonly expressed as 1 astronomical unit (au): exactly 149,597,870,700 m, or 149,597,870.7 km by unit conversion. Earth's instantaneous distance from the Sun varies over its orbit.",
+    "detailed_explanation": "The International Astronomical Union defines the astronomical unit as exactly 149,597,870,700 m. It is a useful nominal scale for the Earth-Sun distance, not a claim that the instantaneous separation remains constant.",
+    "verification_status": "verified",
+    "source_citation": "IAU 2012 Resolution B2: Re-definition of the astronomical unit of length"
   }
 ]

@@ -150,7 +150,11 @@ def test_relationship_and_measurement_crud_preserve_scientific_values(repository
         "pc",
         source.source_id,
         uncertainty="20000.00",
+        uncertainty_plus="25000.00",
+        uncertainty_minus="18000.00",
         measurement_method="example method",
+        band="V",
+        epoch="J2000",
         source_page="14",
         source_chapter="3",
         source_section="3.2",
@@ -161,6 +165,11 @@ def test_relationship_and_measurement_crud_preserve_scientific_values(repository
     assert repository.list_object_measurements() == [measurement]
     assert measurement.value == "780000.000"
     assert measurement.uncertainty == "20000.00"
+    assert measurement.uncertainty_plus == "25000.00"
+    assert measurement.uncertainty_minus == "18000.00"
+    assert measurement.band == "V"
+    assert measurement.epoch == "J2000"
+    assert repository.get_object_measurements(first.object_id) == [measurement]
 
     updated_measurement = repository.update_object_measurement(
         measurement.measurement_id,
@@ -170,9 +179,17 @@ def test_relationship_and_measurement_crud_preserve_scientific_values(repository
         unit="pc",
         source_id=source.source_id,
         uncertainty="0.0000",
+        uncertainty_plus="0.0001",
+        uncertainty_minus="0.0002",
+        band="K",
+        epoch="J2001",
     )
     assert updated_measurement.value == "781000.0000"
     assert updated_measurement.uncertainty == "0.0000"
+    assert updated_measurement.uncertainty_plus == "0.0001"
+    assert updated_measurement.uncertainty_minus == "0.0002"
+    assert updated_measurement.band == "K"
+    assert updated_measurement.epoch == "J2001"
     with pytest.raises(TypeError, match="decimal string"):
         repository.create_object_measurement(
             first.object_id,

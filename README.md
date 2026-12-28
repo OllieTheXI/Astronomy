@@ -137,7 +137,9 @@ explicit symbol-keyed input values; errors are surfaced to the caller.
 
 ## Command-line interface
 
-The CLI operates locally and prints JSON results:
+The CLI operates locally and prints concise JSON answers by default. Use
+`--verbose` on `ask` when structured parser and calculation diagnostics are
+needed; those diagnostics are not shown in the normal answer:
 
 ```bash
 astrosolver --database astro.db init
@@ -145,7 +147,34 @@ astrosolver --database astro.db seed
 astrosolver --database astro.db ask "What is the distance modulus?"
 astrosolver --database astro.db ask "Calculate the distance from apparent and absolute magnitude" \
   --values '{"m":{"value":"8","unit":"dimensionless"},"M":{"value":"3","unit":"dimensionless"}}'
+astrosolver --database astro.db ask "What is the distance of Andromeda Galaxy?"
+astrosolver --database astro.db ask "Compare the distance of Andromeda Galaxy vs M82"
+astrosolver --database astro.db ask "What is the distance modulus?" --verbose
 ```
+
+Object-property answers use stored, cited measurements. Comparisons show a
+property matrix, convert compatible units to the first available unit in each
+row, mark converted values with `*`, and use `N/A` when a measurement is
+missing. Measurement seed records can include asymmetric uncertainties,
+method, observing band, and epoch; omit unavailable metadata rather than
+inferring it. For portable seed data, an `object_measurements.source_id`
+string may contain the exact source citation and is resolved to the database's
+numeric foreign key during import. The database migration to schema version 6
+adds the measurement metadata columns without deleting existing values.
+
+## Desktop question window
+
+On macOS, the native Tkinter window opens without a web server or network
+connection. In VS Code, choose **AstroSolver - Offline Desktop** in **Run and
+Debug** and press **F5**. Running `python -m astrosolver` or `astrosolver`
+without a subcommand opens the same window; `astrosolver gui` is also
+available. On startup it initializes the selected SQLite database and
+idempotently loads the packaged seed records. Type a question and press
+**Ask**; comparisons appear as a scrollable property matrix.
+
+The window requires a Python installation that includes Tkinter. The active
+project interpreter has Tkinter available. If a different interpreter reports
+that Tkinter is missing, select a Tk-enabled Python interpreter in VS Code.
 
 Structured CSV tools are available through `hr-plot` and `period`. They require
 explicit column units and a source citation. H-R output is an SVG; existing

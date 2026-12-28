@@ -6,7 +6,10 @@ from dataclasses import asdict
 import json
 from pathlib import Path
 import sysconfig
-from typing import Any, Sequence
+from typing import Any, Iterable, Sequence
+
+from rich.console import Console
+from rich.table import Table
 
 from astrosolver.analysis import (
     NumericDataset,
@@ -15,9 +18,11 @@ from astrosolver.analysis import (
     make_hr_diagram,
     render_svg,
 )
-from astrosolver.application import AstroSolverService
+from astrosolver.application import AstroSolverService, ServiceResponse
+from astrosolver.application.service import generate_comparison_matrix
 from astrosolver.db.setup import connect, initialize
 from astrosolver.ingestion.seed_loader import load_seed_directory
+from astrosolver.math_engine import unit_engine
 from astrosolver.source_documents import (
     index_source_document,
     register_source_manifest,
@@ -28,6 +33,11 @@ from astrosolver.source_documents import (
 def main(argv: Sequence[str] | None = None) -> int:
     parser = _argument_parser()
     arguments = parser.parse_args(argv)
+    if arguments.command in {None, "gui"}:
+        from astrosolver.gui import launch_gui
+
+        launch_gui(arguments.database, _default_seed_directory())
+        return 0
     if arguments.command == "hr-plot":
         _run_hr_plot(arguments, parser)
         return 0
@@ -82,7 +92,36 @@ def main(argv: Sequence[str] | None = None) -> int:
                 equation_id=arguments.equation_id,
                 allow_unverified=arguments.allow_unverified,
             )
-            result = asdict(response)
+            if response.status == "comparison":
+                if len(response.knowledge.objects) < 2:
+                    result = {
+                        "status": "comparison_unavailable",
+                        "answer": (
+                            "No verifiable comparison: name at least two "
+                            "recognized astronomical objects."
+                        ),
+                    }
+                else:
+                    fact_intent = (
+                        response.knowledge.parsed_question.fact_lookup_intent
+                    )
+                    matrix = generate_comparison_matrix(
+                        response.knowledge.objects,
+                        unit_engine,
+                        property_name=(
+                            None
+                            if fact_intent.property_name == "generic"
+                            else fact_intent.property_name
+                        ),
+                    )
+                    print_comparison_table(matrix)
+                    return 0
+            else:
+                result = (
+                    asdict(response)
+                    if arguments.verbose
+                    else _concise_response(response)
+                )
     print(json.dumps(result, indent=2))
     return 0
 
@@ -97,8 +136,9 @@ def _argument_parser() -> argparse.ArgumentParser:
         default="astrosolver.db",
         help="SQLite database path (default: %(default)s)",
     )
-    commands = parser.add_subparsers(dest="command", required=True)
+    commands = parser.add_subparsers(dest="command")
     commands.add_parser("init", help="create or migrate the local database")
+    commands.add_parser("gui", help="open the offline desktop question window")
 
     seed = commands.add_parser("seed", help="load source-backed seed records")
     seed.add_argument(
@@ -160,6 +200,11 @@ def _argument_parser() -> argparse.ArgumentParser:
         type=int,
         help="select one of the equations matched by the question",
     )
+    ask.add_argument(
+        "--verbose",
+        action="store_true",
+        help="include structured parser and calculation diagnostics",
+    )
 
     hr_plot = commands.add_parser(
         "hr-plot",
@@ -184,6 +229,148 @@ def _argument_parser() -> argparse.ArgumentParser:
     period.add_argument("--maximum-frequency", required=True, type=float)
     period.add_argument("--frequency-count", type=int, default=1024)
     return parser
+
+
+def _concise_response(response: ServiceResponse) -> dict[str, Any]:
+    if response.fact_lookup_answer is not None:
+        return {
+            "status": response.status,
+            "answer": response.fact_lookup_answer,
+        }
+
+    if response.calculation is not None:
+        calculation = response.calculation
+        if calculation.status == "success":
+            answer = (
+                f"{calculation.target_variable_name}: "
+                f"{calculation.final_numerical_result}"
+            )
+            if calculation.final_unit:
+                answer += f" {calculation.final_unit}"
+        elif calculation.missing_variables:
+            answer = (
+                "Please provide values for: "
+                + ", ".join(calculation.missing_variables)
+                + "."
+            )
+        elif calculation.possible_solutions:
+            answer = (
+                "The equation has multiple possible solutions; provide "
+                "additional constraints to select one."
+            )
+        else:
+            answer = calculation.status.replace("_", " ").capitalize() + "."
+        result: dict[str, Any] = {
+            "status": response.status,
+            "answer": answer,
+            "verification_status": calculation.verification_status,
+            "sources": list(calculation.source_citations),
+        }
+        if calculation.warnings:
+            result["notes"] = list(calculation.warnings)
+        return result
+
+    if response.clarification_prompt:
+        return {
+            "status": response.status,
+            "answer": response.clarification_prompt,
+        }
+
+    knowledge = response.knowledge
+    if knowledge.concepts:
+        concept = next(
+            (
+                item
+                for item in knowledge.concepts
+                if item.description or item.detailed_explanation
+            ),
+            knowledge.concepts[0],
+        )
+        answer = (
+            concept.description
+            or concept.detailed_explanation
+            or concept.name
+        )
+        if len(knowledge.equations) == 1:
+            equation = knowledge.equations[0]
+            answer += f" Formula: {equation.name}: {equation.formula}"
+        return {
+            "status": response.status,
+            "answer": answer,
+            "verification_status": concept.verification_status,
+            "sources": _source_summaries(concept.sources),
+        }
+
+    if knowledge.objects:
+        obj = knowledge.objects[0]
+        answer = obj.attributes.get("description") or obj.primary_name
+        return {
+            "status": response.status,
+            "answer": answer,
+            "sources": _source_summaries(obj.sources),
+        }
+
+    if knowledge.equations:
+        candidates = knowledge.equations[:3]
+        answer = "Possible relationships: " + "; ".join(
+            f"{item.name}: {item.formula}" for item in candidates
+        )
+        return {
+            "status": response.status,
+            "answer": answer,
+            "sources": _source_summaries(
+                source
+                for item in candidates
+                for source in item.sources
+            ),
+        }
+
+    return {
+        "status": response.status,
+        "answer": (
+            "No directly matched, source-backed answer was found in the "
+            "local database."
+        ),
+    }
+
+
+def print_comparison_table(matrix: dict[str, list[str]]) -> None:
+    table = Table()
+    table.add_column("Property")
+    for object_name in matrix["Property"]:
+        table.add_column(object_name, justify="right", overflow="fold")
+    for property_name, values in matrix.items():
+        if property_name == "Property":
+            continue
+        table.add_row(property_name, *values)
+    if len(matrix) == 1:
+        table.add_row("No sourced measurements", *["N/A"] * len(matrix["Property"]))
+    Console().print(table)
+
+
+def _source_summaries(sources: Iterable[Any]) -> list[dict[str, str]]:
+    summaries: list[dict[str, str]] = []
+    seen: set[tuple[str, str | None, str | None, str | None, str | None]] = set()
+    for source in sources:
+        key = (
+            source.citation,
+            source.url,
+            source.page,
+            source.chapter,
+            source.section,
+        )
+        if key in seen:
+            continue
+        seen.add(key)
+        summary = {"citation": source.citation}
+        for field in ("url", "page", "chapter", "section"):
+            value = getattr(source, field)
+            if value:
+                summary[field] = value
+        summaries.append(summary)
+        if len(summaries) == 3:
+            break
+    return summaries
 
 
 def _add_dataset_arguments(parser: argparse.ArgumentParser) -> None:

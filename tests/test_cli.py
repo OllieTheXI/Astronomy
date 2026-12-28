@@ -16,7 +16,7 @@ def test_cli_initializes_and_loads_seed_data(tmp_path, capsys):
     assert main(["--database", str(database), "seed"]) == 0
     loaded = json.loads(capsys.readouterr().out)
     assert loaded["inserted"]["equations"] == 19
-    assert loaded["inserted"]["constants"] == 9
+    assert loaded["inserted"]["constants"] == 10
 
 
 def test_cli_returns_structured_explanation_and_calculation(tmp_path, capsys):
@@ -34,6 +34,7 @@ def test_cli_returns_structured_explanation_and_calculation(tmp_path, capsys):
             "the",
             "distance",
             "modulus?",
+            "--verbose",
         ]
     ) == 0
     explanation = json.loads(capsys.readouterr().out)
@@ -58,11 +59,43 @@ def test_cli_returns_structured_explanation_and_calculation(tmp_path, capsys):
                 '{"m":{"value":"8","unit":"dimensionless"},'
                 '"M":{"value":"3","unit":"dimensionless"}}'
             ),
+            "--verbose",
         ]
     ) == 0
     calculation = json.loads(capsys.readouterr().out)
     assert calculation["status"] == "calculated"
     assert calculation["calculation"]["target_symbol"] == "d"
+
+
+def test_cli_answers_earth_sun_distance_concisely(tmp_path, capsys):
+    database = tmp_path / "astrosolver.db"
+    assert main(["--database", str(database), "seed"]) == 0
+    capsys.readouterr()
+
+    assert main(
+        [
+            "--database",
+            str(database),
+            "ask",
+            "What",
+            "is",
+            "the",
+            "distance",
+            "from",
+            "Earth",
+            "to",
+            "the",
+            "Sun?",
+        ]
+    ) == 0
+
+    result = json.loads(capsys.readouterr().out)
+    assert result["status"] == "knowledge"
+    assert "149,597,870.7 km" in result["answer"]
+    assert result["verification_status"] == "verified"
+    assert result["sources"][0]["citation"].startswith("IAU 2012 Resolution B2")
+    assert "knowledge" not in result
+    assert "parsed_question" not in result
 
 
 def test_cli_surfaces_ambiguous_values_json(tmp_path):
@@ -197,6 +230,7 @@ def test_cli_registers_portable_sources_and_gates_unverified_calculations(
         "F",
         "--values",
         '{"L":{"value":"100","unit":"watt"},"d":{"value":"2","unit":"meter"}}',
+        "--verbose",
     ]
     with pytest.raises(ValueError, match="is unverified"):
         main(args)

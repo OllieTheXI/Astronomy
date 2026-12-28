@@ -7,6 +7,7 @@ from collections import defaultdict
 from astrosolver.parser.models import (
     ConceptMatch,
     EquationMatch,
+    FactLookupIntent,
     ObjectMatch,
     ParsedQuantity,
     ParsedQuestion,
@@ -25,6 +26,37 @@ _CALCULATION_CUES = (
 )
 _EXPLANATION_CUES = ("define", "describe", "explain", "what is", "what are")
 _COMPARISON_CUES = ("compare", "difference between", "versus", "vs.")
+_PROPERTY_SYNONYMS = {
+    "absolute_magnitude": ("absolute magnitude", "intrinsic magnitude"),
+    "apparent_magnitude": (
+        "apparent magnitude",
+        "apparent brightness",
+        "visual magnitude",
+        "how bright",
+    ),
+    "distance": ("distance", "how far", "separation", "how distant"),
+    "mass": ("mass", "how heavy", "weigh", "weight"),
+    "luminosity": (
+        "luminosity",
+        "intrinsic brightness",
+        "energy output",
+        "how luminous",
+    ),
+    "temperature": ("surface temperature", "temperature", "how hot"),
+    "angular_size": ("angular size", "apparent size"),
+    "physical_size": ("physical size", "diameter", "how large"),
+    "radius": ("radius",),
+    "redshift": ("redshift",),
+    "morphological_class": (
+        "morphological class",
+        "morphology",
+        "galaxy type",
+    ),
+}
+_COMPARISON_PATTERN = re.compile(
+    r"\b(?:compare|comparison|contrast|versus|vs\.?|difference|differ)\b",
+    re.IGNORECASE,
+)
 _TARGET_TERMS = {
     "distance": ("distance",),
     "luminosity": ("luminosity",),
@@ -57,6 +89,7 @@ def parse_question(
     concepts = _match_concepts(connection, text)
     equations = _match_equations(connection, text)
     intent = _classify_intent(normalized)
+    fact_intent = _make_fact_lookup_intent(text, objects, intent)
     if intent == "calculate":
         target_symbol, target_candidates = _infer_target(
             connection, text, equations, quantities
@@ -92,6 +125,27 @@ def parse_question(
         target_symbol=target_symbol,
         target_candidates=target_candidates,
         ambiguities=tuple(dict.fromkeys(ambiguities)),
+        fact_lookup_intent=fact_intent,
+    )
+
+
+def _make_fact_lookup_intent(
+    text: str,
+    objects: tuple[ObjectMatch, ...],
+    parsed_intent: str,
+) -> FactLookupIntent:
+    property_name = "generic"
+    for candidate, synonyms in _PROPERTY_SYNONYMS.items():
+        if any(_contains_phrase(text, synonym) for synonym in synonyms):
+            property_name = candidate
+            break
+    is_comparison = len(objects) > 1 or (
+        parsed_intent == "compare" or _COMPARISON_PATTERN.search(text) is not None
+    )
+    return FactLookupIntent(
+        object_names=[match.primary_name for match in objects],
+        property_name=property_name,
+        is_comparison=is_comparison,
     )
 
 

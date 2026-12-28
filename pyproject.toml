@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "A foundational Python package for AstroSolver."
 readme = "README.md"
 requires-python = ">=3.10"
-dependencies = ["pint>=0.23", "sympy>=1.12"]
+dependencies = ["pint>=0.23", "rich>=13.7", "sympy>=1.12"]
 
 [project.scripts]
 astrosolver = "astrosolver.cli:main"

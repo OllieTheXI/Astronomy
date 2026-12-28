@@ -388,6 +388,34 @@ def _resolve_references(
     source: Mapping[str, object],
 ) -> dict[str, object]:
     record = dict(source)
+    if table == "object_measurements":
+        if "method" in record:
+            method = record.pop("method")
+            existing_method = record.get("measurement_method")
+            if existing_method is not None and existing_method != method:
+                raise _AbortImport(
+                    "object_measurements: conflicting method and "
+                    "measurement_method values"
+                )
+            record["measurement_method"] = method
+        source_reference = record.get("source_id")
+        if isinstance(source_reference, str):
+            if "source_citation" in record:
+                raise _AbortImport(
+                    "object_measurements: specify source_id or "
+                    "source_citation, not both"
+                )
+            matches = connection.execute(
+                "SELECT source_id FROM sources WHERE citation = ? COLLATE NOCASE",
+                (source_reference,),
+            ).fetchall()
+            if len(matches) != 1:
+                qualifier = "missing" if not matches else "ambiguous"
+                raise _AbortImport(
+                    "object_measurements: "
+                    f"{qualifier} source citation {source_reference!r}"
+                )
+            record["source_id"] = matches[0][0]
     rules = {
         "source_citation": ("source_id", "sources", "citation"),
         "primary_source_citation": ("primary_source_id", "sources", "citation"),

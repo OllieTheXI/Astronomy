@@ -110,6 +110,23 @@ def test_parser_handles_host_and_component_names_without_prefix_false_match(
     assert any("multiple astronomical objects" in item for item in parsed.ambiguities)
 
 
+def test_parser_extracts_fact_property_and_comparison_intent(seeded_connection):
+    parsed = parse_question(
+        seeded_connection,
+        "Compare how heavy Andromeda Galaxy vs M82",
+    )
+
+    assert parsed.fact_lookup_intent.object_names == [
+        "Andromeda Galaxy",
+        "M82",
+    ]
+    assert parsed.fact_lookup_intent.property_name == "mass"
+    assert parsed.fact_lookup_intent.is_comparison
+    assert parsed.object_names == parsed.fact_lookup_intent.object_names
+    assert parsed.property_name == "mass"
+    assert parsed.is_comparison
+
+
 def test_parser_returns_no_match_for_unknown_phrasing(seeded_connection):
     parsed = parse_question(seeded_connection, "Please contemplate a quasar.")
     assert parsed.intent == "unknown"

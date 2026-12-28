@@ -38,6 +38,16 @@ def convert_quantity(
         ) from error
 
 
+def convert(value: str, from_unit: str, to_unit: str) -> str:
+    """Convert a decimal-string measurement without converting through float."""
+    quantity = parse_quantity(value, from_unit)
+    converted = convert_quantity(quantity, to_unit)
+    magnitude = converted.magnitude
+    if isinstance(magnitude, Decimal):
+        return format(magnitude, "f")
+    return str(magnitude)
+
+
 def check_compatible_units(
     quantity_a: pint.Quantity,
     quantity_b: pint.Quantity,
