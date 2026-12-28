@@ -178,7 +178,12 @@ class _AstroSolverWindow:
                 self._show_comparison(response)
             else:
                 self._show_answer(self._response_text(response))
-            self._status.set("Finished - results came from local database records.")
+            self._question.delete("1.0", "end")
+            self._question.focus_set()
+            self._status.set(
+                "Finished - results came from local database records. "
+                "Type another question whenever you're ready."
+            )
         except (sqlite3.Error, ValueError, RuntimeError) as error:
             self._show_answer(f"Could not answer the question: {error}")
             self._status.set("The request failed; see the message above.")

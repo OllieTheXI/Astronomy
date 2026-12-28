@@ -1,5 +1,7 @@
 from contextlib import closing
 from pathlib import Path
+import sqlite3
+from types import SimpleNamespace
 
 import pytest
 
@@ -53,3 +55,59 @@ def test_gui_database_setup_errors_are_not_silently_ignored(tmp_path):
 
     with pytest.raises(FileNotFoundError, match="seed directory does not exist"):
         gui._prepare_database(tmp_path / "gui.db", missing_seed_directory)
+
+
+def test_gui_clears_question_and_focuses_input_after_answer(monkeypatch):
+    class Question:
+        value = "How far away is the Sun?"
+        focused = False
+
+        def get(self, _start, _end):
+            return self.value
+
+        def delete(self, _start, _end):
+            self.value = ""
+
+        def focus_set(self):
+            self.focused = True
+
+    class Button:
+        def configure(self, **_kwargs):
+            pass
+
+    class Status:
+        def set(self, value):
+            self.value = value
+
+    window = object.__new__(gui._AstroSolverWindow)
+    window._question = Question()
+    window._ask_button = Button()
+    window._status = Status()
+    window._root = SimpleNamespace(update_idletasks=lambda: None)
+    window._database = ":memory:"
+    window._show_answer = lambda text: setattr(window, "shown_answer", text)
+
+    response = SimpleNamespace(
+        status="fact_lookup",
+        fact_lookup_answer="The answer is in the database.",
+        clarification_prompt=None,
+        calculation=None,
+    )
+    monkeypatch.setattr(
+        gui,
+        "connect",
+        lambda _database: sqlite3.connect(":memory:"),
+    )
+    monkeypatch.setattr(gui, "initialize", lambda _connection: None)
+    monkeypatch.setattr(
+        gui,
+        "AstroSolverService",
+        lambda _connection: SimpleNamespace(answer=lambda _question: response),
+    )
+
+    assert window._ask() == "break"
+
+    assert window.shown_answer == "The answer is in the database."
+    assert window._question.value == ""
+    assert window._question.focused
+    assert "another question" in window._status.value
