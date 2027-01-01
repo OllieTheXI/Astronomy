@@ -13,6 +13,10 @@ from astrosolver.ranking import (
     normalize_term,
     rank_documents,
 )
+from astrosolver.ranking_cache import (
+    load_or_build_ranking_index,
+    ranking_cache_path_for_journal,
+)
 
 
 @dataclass(frozen=True)
@@ -175,8 +179,8 @@ class CurationJournal:
         )
 
     def record_rejection(self, action: str, **details: object) -> str:
-        if action not in {"alias", "claim"}:
-            raise ValueError("rejected action must be alias or claim")
+        if action not in {"alias", "claim", "edge"}:
+            raise ValueError("rejected action must be alias, claim, or edge")
         return self._append(
             {"event": f"rejected_{action}", "action": action, **details}
         )
@@ -227,8 +231,6 @@ class CurationJournal:
             if event.get("event") == "approved_claim"
             and event.get("event_id") not in undone
             and event.get("human_approved") is True
-            and normalize_term(str(event.get("subject", "")))
-            in normalized_subjects
         ]
         documents = {
             index: (
@@ -238,9 +240,25 @@ class CurationJournal:
             for index, event in enumerate(candidates)
         }
         claim_config = replace(DEFAULT_RANKING_CONFIG, minimum_score=0.1)
-        scores = rank_documents(query, documents, config=claim_config)
+        ranking_index = load_or_build_ranking_index(
+            ranking_cache_path_for_journal(self.path),
+            "approved_claims",
+            documents,
+            fingerprint_context={"journal_path": str(self.path)},
+        )
+        scores = rank_documents(
+            query,
+            documents,
+            config=claim_config,
+            index=ranking_index,
+        )
         ranked = sorted(
-            scores,
+            (
+                index
+                for index in scores
+                if normalize_term(str(candidates[index].get("subject", "")))
+                in normalized_subjects
+            ),
             key=lambda index: (-scores[index][0], index),
         )[:5]
         return tuple(
@@ -283,6 +301,35 @@ class CurationJournal:
             note=note,
         )
 
+    def reject_edge(
+        self,
+        *,
+        concept: str,
+        related_concept: str,
+        relationship: str,
+        source_citation: str,
+        note: str,
+    ) -> str:
+        if not all(
+            value.strip()
+            for value in (
+                concept,
+                related_concept,
+                relationship,
+                source_citation,
+                note,
+            )
+        ):
+            raise ValueError("edge rejection fields must not be empty")
+        return self.record_rejection(
+            "edge",
+            concept=concept,
+            related_concept=related_concept,
+            relationship=relationship,
+            source_citation=source_citation,
+            note=note,
+        )
+
     def undo_event(self, event_id: str, note: str) -> dict[str, str]:
         if not event_id.strip() or not note.strip():
             raise ValueError("event ID and undo note must not be empty")
@@ -311,9 +358,10 @@ class CurationJournal:
             "review_gap",
             "rejected_alias",
             "rejected_claim",
+            "rejected_edge",
         } and not (
             target.get("event") == "approved_curation"
-            and target.get("action") == "alias"
+            and target.get("action") in {"alias", "edge"}
         ):
             raise ValueError("this curation event cannot be undone")
         undo_id = self._append(
@@ -389,6 +437,14 @@ class CurationJournal:
                     "approved_curation": ("action",),
                     "rejected_alias": ("action", "concept", "term", "note"),
                     "rejected_claim": ("action", "subject", "text", "note"),
+                    "rejected_edge": (
+                        "action",
+                        "concept",
+                        "related_concept",
+                        "relationship",
+                        "source_citation",
+                        "note",
+                    ),
                     "review_gap": (
                         "query",
                         "normalized_query",
@@ -502,3 +558,124 @@ def synchronize_alias_approvals(
                     """,
                     (concept_id, term),
                 )
+
+
+def synchronize_curation_actions(
+    connection: sqlite3.Connection,
+    journal: CurationJournal,
+) -> None:
+    """Reconcile journaled aliases and graph edges with SQLite."""
+    synchronize_alias_approvals(connection, journal)
+    events = journal.audit_events()
+    undone = {
+        event.get("target_event_id")
+        for event in events
+        if event.get("event") == "undo"
+    }
+    edge_events = [
+        event
+        for event in events
+        if event.get("event") == "approved_curation"
+        and event.get("action") == "edge"
+        and all(
+            isinstance(event.get(field), str) and event[field].strip()
+            for field in (
+                "concept",
+                "related_concept",
+                "relationship",
+                "source_citation",
+            )
+        )
+    ]
+    created_edges = {
+        _edge_event_key(event): event
+        for event in edge_events
+        if event.get("created") is True
+    }
+    if not created_edges:
+        return
+    active_edges = {
+        _edge_event_key(event)
+        for event in edge_events
+        if event.get("event_id") not in undone
+    }
+    with connection:
+        for key, event in created_edges.items():
+            source_id = _lookup_id(
+                connection,
+                "concepts",
+                "concept_id",
+                "name",
+                str(event["concept"]),
+            )
+            target_id = _lookup_id(
+                connection,
+                "concepts",
+                "concept_id",
+                "name",
+                str(event["related_concept"]),
+            )
+            citation_rows = connection.execute(
+                "SELECT source_id FROM sources WHERE citation = ? COLLATE NOCASE",
+                (event["source_citation"],),
+            ).fetchall()
+            if len(citation_rows) != 1:
+                raise LookupError(
+                    f"source citation {event['source_citation']!r} "
+                    "was not found uniquely"
+                )
+            edge = (
+                source_id,
+                target_id,
+                str(event["relationship"]),
+                citation_rows[0][0],
+            )
+            if key in active_edges:
+                connection.execute(
+                    """
+                    INSERT OR IGNORE INTO concept_relationships (
+                        concept_id, related_concept_id, relationship_type,
+                        source_id, description
+                    ) VALUES (?, ?, ?, ?, ?)
+                    """,
+                    (*edge, event.get("description")),
+                )
+            else:
+                connection.execute(
+                    """
+                    DELETE FROM concept_relationships
+                    WHERE concept_id = ? AND related_concept_id = ?
+                      AND relationship_type = ? COLLATE NOCASE
+                      AND source_id = ?
+                    """,
+                    edge,
+                )
+
+
+def _edge_event_key(event: dict[str, Any]) -> tuple[str, str, str, str]:
+    return tuple(
+        str(event[field]).strip().casefold()
+        for field in (
+            "concept",
+            "related_concept",
+            "relationship",
+            "source_citation",
+        )
+    )
+
+
+def _lookup_id(
+    connection: sqlite3.Connection,
+    table: str,
+    id_column: str,
+    name_column: str,
+    name: str,
+) -> int:
+    rows = connection.execute(
+        f"SELECT {id_column} FROM {table} "
+        f"WHERE {name_column} = ? COLLATE NOCASE",
+        (name,),
+    ).fetchall()
+    if len(rows) != 1:
+        raise LookupError(f"{name_column} {name!r} was not found uniquely")
+    return rows[0][0]

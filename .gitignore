@@ -18,3 +18,4 @@ dist/
 # Local, user-generated curation data
 *.curation.jsonl
 *.source-index.json
+*.retrieval-index.json

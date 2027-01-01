@@ -85,7 +85,7 @@ def test_service_builds_cited_qualitative_answer_from_concept_records(
     assert "Source-backed explanation:" in response.qualitative_answer
     assert "Starburst galaxy" in response.qualitative_answer
     assert "NASA Hubble Messier Catalog: Messier 82" in response.qualitative_answer
-    assert "partially_verified" in response.qualitative_answer
+    assert "partially_verified" not in response.qualitative_answer
     assert "Synonym vocabulary only" not in response.qualitative_answer
 
 
@@ -96,11 +96,11 @@ def test_service_reports_missing_qualitative_evidence_without_guessing(
         "Why are quasars blue?"
     )
 
-    assert response.status == "knowledge"
+    assert response.status == "abstain"
+    assert response.abstention_context is not None
     assert response.qualitative_answer == (
-        "No source-backed qualitative explanation was found in the local "
-        "records. Add a sourced concept or object description, or index a "
-        "source whose reuse is permitted."
+        "I am missing verified data on quasar, blue, but I do have information "
+        "on no matching concepts."
     )
 
 
@@ -111,13 +111,57 @@ def test_service_abstains_when_matched_topic_does_not_support_requested_details(
         "What color is the sound inside a black hole?"
     )
 
+    assert response.status == "abstain"
+    assert response.abstention_context is not None
     assert response.qualitative_answer is not None
-    assert response.qualitative_answer.startswith(
-        "No source-backed qualitative explanation"
-    )
+    assert response.qualitative_answer.startswith("I am missing verified data")
     assert "Ultraluminous X-ray Sources in M82 Galaxy" not in (
         response.qualitative_answer
     )
+
+
+def test_comparison_abstains_when_one_core_concept_is_unknown(
+    seeded_connection,
+):
+    response = AstroSolverService(seeded_connection).answer(
+        "Compare an H-R diagram to a Dyson sphere"
+    )
+
+    assert response.status == "abstain"
+    assert response.abstention_context is not None
+    assert "Hertzsprung-Russell diagram" in (
+        response.abstention_context.recognized_pieces
+    )
+    assert response.abstention_context.missing_pieces == ("Dyson sphere",)
+    assert "Uniform-sphere free-fall time" not in (
+        response.abstention_context.recognized_pieces
+    )
+    assert response.abstention_context.solver_handoff is None
+
+
+@pytest.mark.parametrize(
+    ("question", "missing_chunk"),
+    (
+        ("What is a Dyson sphere?", "Dyson sphere"),
+        ("What is the color of a Dyson sphere?", "Dyson sphere"),
+        ("What is a fake black hole?", "fake black hole"),
+        ("Does a Dyson sphere exist?", "Dyson sphere"),
+        ("I found a Dyson sphere.", "Dyson sphere"),
+        ("Explain a black hole and a Dyson sphere.", "Dyson sphere"),
+        ("Define a Hot Jupiter.", "Hot Jupiter"),
+        ("What is a red dwarf?", "red dwarf"),
+    ),
+)
+def test_service_abstains_on_unknown_compound_entities(
+    seeded_connection,
+    question,
+    missing_chunk,
+):
+    response = AstroSolverService(seeded_connection).answer(question)
+
+    assert response.status == "abstain"
+    assert response.abstention_context is not None
+    assert missing_chunk in response.abstention_context.missing_pieces
 
 
 def test_service_logs_unanswered_questions_to_local_curation_journal(tmp_path):
@@ -139,7 +183,7 @@ def test_service_logs_unanswered_questions_to_local_curation_journal(tmp_path):
         connection.close()
 
 
-def test_service_includes_human_approved_claim_with_unverified_status(
+def test_service_hides_raw_verification_tag_for_human_approved_claim(
     seeded_connection,
     tmp_path,
 ):
@@ -164,7 +208,7 @@ def test_service_includes_human_approved_claim_with_unverified_status(
     assert "Human-approved claim for Stellar parallax" in (
         response.qualitative_answer
     )
-    assert "Verification: unverified" in response.qualitative_answer
+    assert "Verification: unverified" not in response.qualitative_answer
     assert "OpenStax, Astronomy 2e, Section 19.2" in (
         response.qualitative_answer
     )

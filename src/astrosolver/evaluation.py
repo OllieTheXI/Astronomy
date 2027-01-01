@@ -1,12 +1,14 @@
 """Deterministic evaluation of local concept retrieval against a golden set."""
 
 from collections.abc import Mapping, Sequence
+from dataclasses import asdict
 import hashlib
 import json
 import sqlite3
 from pathlib import Path
 from typing import Any
 
+from astrosolver.application.service import build_abstention_context
 from astrosolver.parser import parse_question
 from astrosolver.ranking import (
     DEFAULT_RANKING_CONFIG,
@@ -79,7 +81,12 @@ def evaluate_benchmark(
             for item in ranked
             if has_content_support(
                 case["query"],
-                concepts[item["concept_id"]],
+                _candidate_evidence(
+                    item,
+                    concepts,
+                    aliases,
+                    include_aliases=mode != "lexical-only",
+                ),
                 minimum_coverage=0.35,
                 minimum_supported_terms=2,
             )
@@ -87,7 +94,12 @@ def evaluate_benchmark(
         leading_evidence = tuple(
             text
             for item in ranked[:3]
-            for text in concepts[item["concept_id"]]
+            for text in _candidate_evidence(
+                item,
+                concepts,
+                aliases,
+                include_aliases=mode != "lexical-only",
+            )
         )
         leading_subjects = tuple(
             item["name"] for item in ranked[:3]
@@ -128,6 +140,11 @@ def evaluate_benchmark(
                 accurate_citations += 1
 
         is_abstention = not ranked or not actual_sources
+        abstention_context = (
+            asdict(build_abstention_context(connection, case["query"]))
+            if is_abstention
+            else None
+        )
         predicted_abstentions += int(is_abstention)
         expected_abstentions += int(case["abstain"])
         true_abstentions += int(case["abstain"] and is_abstention)
@@ -152,6 +169,7 @@ def evaluate_benchmark(
                 for citation, locator, source_id in actual_sources
             ],
             "abstained": is_abstention,
+            "abstention_context": abstention_context,
         }
         output_hash = hashlib.sha256(
             json.dumps(
@@ -327,7 +345,10 @@ def _load_concept_candidates(
     return (
         concepts,
         {concept_id: tuple(terms) for concept_id, terms in aliases.items()},
-        {concept_id: tuple(sorted(neighbors)) for concept_id, neighbors in graph.items()},
+        {
+            concept_id: tuple(sorted(neighbors))
+            for concept_id, neighbors in graph.items()
+        },
     )
 
 
@@ -386,6 +407,20 @@ def _rank_case(
             key=lambda item: (-item[1][0], item[0]),
         )
     ]
+
+
+def _candidate_evidence(
+    item: Mapping[str, Any],
+    concepts: Mapping[int, Sequence[str]],
+    aliases: Mapping[int, Sequence[str]],
+    *,
+    include_aliases: bool,
+) -> tuple[str, ...]:
+    concept_id = item["concept_id"]
+    return (
+        *concepts[concept_id],
+        *(aliases[concept_id] if include_aliases else ()),
+    )
 
 
 def _sources_for_concepts(

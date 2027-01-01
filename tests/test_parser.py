@@ -92,6 +92,12 @@ def test_parser_matches_concept_and_distance_equation_without_guessing_target(
     assert parsed.intent == "explain"
     assert any(match.name == "Galaxy distance" for match in parsed.concept_matches)
     assert parsed.equation_matches[0].name == "Distance modulus"
+
+
+def test_parser_extracts_primary_compound_noun_chunks(seeded_connection):
+    parsed = parse_question(seeded_connection, "What is a Dyson sphere?")
+
+    assert parsed.primary_noun_chunks == ("Dyson sphere",)
     assert parsed.target_symbol is None
 
 

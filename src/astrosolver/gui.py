@@ -13,6 +13,12 @@ from astrosolver.curation import CurationJournal, journal_path_for_connection
 from astrosolver.db.setup import connect, initialize
 from astrosolver.ingestion.seed_loader import load_seed_directory
 from astrosolver.math_engine import unit_engine
+from astrosolver.presentation import (
+    clean_status_text,
+    format_equation,
+    format_equation_details,
+    humanize_status,
+)
 from astrosolver.source_documents import register_source_manifest
 
 
@@ -136,34 +142,62 @@ class _AstroSolverWindow:
         )
         answer_scroll.grid(row=0, column=1, sticky="ns")
         self._answer.configure(yscrollcommand=answer_scroll.set)
+        self._fallback_frame = ttk.Frame(self._answer_frame)
+        self._fallback_frame.grid(row=1, column=0, sticky="ew", pady=(6, 0))
+        self._fallback_frame.columnconfigure(0, weight=1)
+        self._fallback_label = ttk.Label(
+            self._fallback_frame,
+            text="",
+            wraplength=680,
+            justify="left",
+        )
+        self._fallback_label.grid(row=0, column=0, sticky="w")
+        self._fallback_pivots = ttk.Frame(self._fallback_frame)
+        self._fallback_pivots.grid(row=1, column=0, sticky="w", pady=(4, 0))
+        self._pivot_buttons: list[Any] = []
+        self._fallback_frame.grid_remove()
         self._reasoning_button = ttk.Button(
             self._answer_frame,
             text="Show Reasoning Path",
             command=lambda: self._toggle_section("reasoning"),
         )
-        self._reasoning_button.grid(row=1, column=0, sticky="w", pady=(6, 0))
+        self._reasoning_button.grid(row=2, column=0, sticky="w", pady=(6, 0))
         self._reasoning_text = tk.Text(
             self._answer_frame,
             wrap="word",
             height=5,
             state="disabled",
         )
-        self._reasoning_text.grid(row=2, column=0, sticky="ew")
+        self._reasoning_text.grid(row=3, column=0, sticky="ew")
         self._reasoning_text.grid_remove()
         self._related_button = ttk.Button(
             self._answer_frame,
             text="Show Related Leads",
             command=lambda: self._toggle_section("related"),
         )
-        self._related_button.grid(row=3, column=0, sticky="w", pady=(4, 0))
+        self._related_button.grid(row=4, column=0, sticky="w", pady=(4, 0))
         self._related_text = tk.Text(
             self._answer_frame,
             wrap="word",
             height=5,
             state="disabled",
         )
-        self._related_text.grid(row=4, column=0, sticky="ew")
+        self._related_text.grid(row=5, column=0, sticky="ew")
         self._related_text.grid_remove()
+        self._details_button = ttk.Button(
+            self._answer_frame,
+            text="Show Details",
+            command=lambda: self._toggle_section("details"),
+        )
+        self._details_button.grid(row=6, column=0, sticky="w", pady=(4, 0))
+        self._details_text = tk.Text(
+            self._answer_frame,
+            wrap="word",
+            height=5,
+            state="disabled",
+        )
+        self._details_text.grid(row=7, column=0, sticky="ew")
+        self._details_text.grid_remove()
 
         self._comparison_frame = ttk.Frame(results)
         self._comparison_frame.grid(row=0, column=0, sticky="nsew")
@@ -287,13 +321,7 @@ class _AstroSolverWindow:
                 )
             )
             self._export_button.configure(state="normal")
-            self._solver_button.configure(
-                state=(
-                    "normal"
-                    if getattr(response, "solver_suggestion", None) is not None
-                    else "disabled"
-                )
-            )
+            self._configure_solver_action(response)
             self._question.delete("1.0", "end")
             self._question.focus_set()
             self._status.set(
@@ -369,12 +397,72 @@ class _AstroSolverWindow:
     def _show_answer(self, text: str, response: Any = None) -> None:
         self._comparison_frame.grid_remove()
         self._answer_frame.grid()
+        self._render_abstention(response)
         self._answer.configure(state="normal")
         self._answer.delete("1.0", "end")
         decorated = self._insert_linked_text(self._answer, text, response)
         self._answer.configure(state="disabled")
         self._last_markdown = decorated
         self._populate_reasoning_sections(response)
+
+    def _render_abstention(self, response: Any = None) -> None:
+        context = getattr(response, "abstention_context", None)
+        if context is None:
+            for button in self._pivot_buttons:
+                button.destroy()
+            self._pivot_buttons.clear()
+            self._fallback_frame.grid_remove()
+            return
+
+        missing = ", ".join(context.missing_pieces) or "the requested details"
+        recognized = (
+            ", ".join(context.recognized_pieces) or "no matching concepts"
+        )
+        self._fallback_label.configure(
+            text=(
+                f"I am missing verified data on {missing}, but I do have "
+                f"information on {recognized}."
+            )
+        )
+        for button in self._pivot_buttons:
+            button.destroy()
+        self._pivot_buttons.clear()
+        for index, concept in enumerate(context.graph_pivots):
+            button = self._ttk.Button(
+                self._fallback_pivots,
+                text=concept,
+                command=lambda selected=concept: self._submit_graph_pivot(
+                    selected
+                ),
+            )
+            button.grid(row=0, column=index, padx=(0, 5), sticky="w")
+            self._pivot_buttons.append(button)
+        self._fallback_frame.grid()
+
+    def _configure_solver_action(self, response: Any) -> None:
+        handoff = getattr(
+            getattr(response, "abstention_context", None),
+            "solver_handoff",
+            None,
+        )
+        solver_suggestion = getattr(response, "solver_suggestion", None)
+        self._solver_button.configure(
+            text=(
+                f"Calculate {handoff.name} instead"
+                if handoff is not None
+                else "Open quantitative solver"
+            ),
+            state=(
+                "normal"
+                if handoff is not None or solver_suggestion is not None
+                else "disabled"
+            )
+        )
+
+    def _submit_graph_pivot(self, concept: str) -> None:
+        self._question.delete("1.0", "end")
+        self._question.insert("1.0", f"Explain {concept}.")
+        self._ask()
 
     def _show_comparison(self, response: Any) -> None:
         objects = response.knowledge.objects
@@ -584,7 +672,15 @@ class _AstroSolverWindow:
         )
         if not documents:
             details.append("Registered document/license metadata: N/A")
-        for title, filename, url, license_id, reuse_status, notes, raw_locators in documents:
+        for (
+            title,
+            filename,
+            url,
+            license_id,
+            reuse_status,
+            notes,
+            raw_locators,
+        ) in documents:
             details.extend(
                 (
                     "",
@@ -602,12 +698,27 @@ class _AstroSolverWindow:
             details.append(
                 "Locators: "
                 + (
-                    json.dumps(locators, ensure_ascii=False, sort_keys=True)
+                    self._format_locators(locators)
                     if isinstance(locators, list)
                     else str(locators)
                 )
             )
         return "\n".join(details)
+
+    @staticmethod
+    def _format_locators(locators: list[Any]) -> str:
+        formatted = []
+        for locator in locators:
+            if isinstance(locator, dict):
+                formatted.append(
+                    ", ".join(
+                        f"{key}: {value}"
+                        for key, value in sorted(locator.items())
+                    )
+                )
+            else:
+                formatted.append(str(locator))
+        return "; ".join(formatted) or "No locators registered."
 
     def _source_verification_statuses(self, source_id: int) -> tuple[str, ...]:
         response = self._last_response
@@ -624,7 +735,8 @@ class _AstroSolverWindow:
                 for source in getattr(record, "sources", ())
             ):
                 statuses.append(
-                    f"{record.name}: {record.verification_status}"
+                    f"{record.name}: "
+                    f"{humanize_status(record.verification_status)}"
                 )
         for astronomical_object in getattr(knowledge, "objects", ()):
             for association in getattr(
@@ -638,7 +750,7 @@ class _AstroSolverWindow:
                 ):
                     statuses.append(
                         f"{association.concept.name}: "
-                        f"{association.concept.verification_status}"
+                        f"{humanize_status(association.concept.verification_status)}"
                     )
         return tuple(dict.fromkeys(statuses))
 
@@ -669,18 +781,15 @@ class _AstroSolverWindow:
         knowledge = getattr(response, "knowledge", None)
         reasoning = []
         related = []
+        details = []
         if knowledge is not None:
             parsed = knowledge.parsed_question
             reasoning.extend(
-                f"Matched concept: {match.name} "
-                f"(score {match.score:.3f}; "
-                f"{match.verification_status})"
+                f"Matched concept: {match.name}"
                 for match in parsed.concept_matches[:5]
             )
             reasoning.extend(
-                f"Matched equation: {match.name} "
-                f"(score {match.score:.3f}; "
-                f"{match.verification_status})"
+                f"Matched equation: {match.name}"
                 for match in parsed.equation_matches[:3]
             )
             reasoning.extend(
@@ -692,7 +801,7 @@ class _AstroSolverWindow:
             related.extend(
                 f"{edge.source_concept} --{edge.relationship_type}--> "
                 f"{edge.target_concept} "
-                f"({edge.hop_count} hops; {edge.source.citation})"
+                f"({edge.hop_count} hop(s); {edge.source.citation})"
                 for edge in getattr(knowledge, "related_edges", ())
             )
             related.extend(
@@ -705,6 +814,29 @@ class _AstroSolverWindow:
                     (),
                 )
             )
+            suggestion = getattr(response, "solver_suggestion", None)
+            if suggestion is not None:
+                details.append(
+                    format_equation_details(
+                        assumptions=getattr(suggestion, "assumptions", None),
+                        validity_conditions=getattr(
+                            suggestion,
+                            "validity_conditions",
+                            None,
+                        ),
+                        description=getattr(suggestion, "description", None),
+                    )
+                )
+            else:
+                details.extend(
+                    format_equation_details(
+                        assumptions=equation.assumptions,
+                        validity_conditions=equation.validity_conditions,
+                        description=equation.description,
+                    )
+                    for equation in getattr(knowledge, "equations", ())
+                )
+        details = [detail for detail in details if detail]
         self._set_collapsible_text(
             self._reasoning_text,
             self._reasoning_button,
@@ -717,6 +849,13 @@ class _AstroSolverWindow:
             self._related_button,
             "Related Leads",
             "\n".join(related) or "No related sourced leads were found.",
+            response,
+        )
+        self._set_collapsible_text(
+            self._details_text,
+            self._details_button,
+            "Details",
+            "\n\n".join(details) or "No additional equation details are available.",
             response,
         )
 
@@ -736,11 +875,20 @@ class _AstroSolverWindow:
         button.configure(text=f"Show {title}")
 
     def _toggle_section(self, section: str) -> None:
-        widget, button, title = (
-            (self._reasoning_text, self._reasoning_button, "Reasoning Path")
-            if section == "reasoning"
-            else (self._related_text, self._related_button, "Related Leads")
-        )
+        sections = {
+            "reasoning": (
+                self._reasoning_text,
+                self._reasoning_button,
+                "Reasoning Path",
+            ),
+            "related": (
+                self._related_text,
+                self._related_button,
+                "Related Leads",
+            ),
+            "details": (self._details_text, self._details_button, "Details"),
+        }
+        widget, button, title = sections[section]
         if widget.winfo_ismapped():
             widget.grid_remove()
             button.configure(text=f"Show {title}")
@@ -750,7 +898,11 @@ class _AstroSolverWindow:
 
     @staticmethod
     def _response_is_weak(response: Any) -> bool:
-        if response.status in {"clarification_required", "missing_information"}:
+        if response.status in {
+            "abstain",
+            "clarification_required",
+            "missing_information",
+        }:
             return True
         fact_answer = getattr(response, "fact_lookup_answer", None)
         if fact_answer and fact_answer.startswith("No verifiable data"):
@@ -829,9 +981,10 @@ class _AstroSolverWindow:
         dialog.columnconfigure(0, weight=1)
         self._ttk.Label(
             dialog,
-            text=(
-                f"{suggestion.equation_name}: {suggestion.formula}\n"
-                f"Verification: {suggestion.verification_status}"
+            text=format_equation(
+                suggestion.equation_name,
+                suggestion.formula,
+                getattr(suggestion, "variables", ()),
             ),
             wraplength=500,
         ).grid(row=0, column=0, sticky="w", padx=12, pady=8)
@@ -848,15 +1001,39 @@ class _AstroSolverWindow:
             values=suggestion.target_symbols,
             state="readonly",
         ).grid(row=2, column=0, sticky="ew", padx=12)
-        values = self._tk.Text(dialog, width=56, height=8, wrap="word")
-        values.grid(row=3, column=0, sticky="ew", padx=12, pady=8)
-        values.insert("1.0", json.dumps(suggestion.known_values, indent=2))
-        self._ttk.Label(
-            dialog,
-            text="\n".join(suggestion.notes)
-            or "Only explicit, unit-compatible values are prefilled.",
-            wraplength=500,
-        ).grid(row=4, column=0, sticky="w", padx=12)
+        input_entries = {}
+        row = 3
+        target_symbols = set(suggestion.target_symbols)
+        for variable in getattr(suggestion, "variables", ()):
+            symbol = str(variable["symbol"])
+            unit = variable.get("unit")
+            if symbol in target_symbols or not unit:
+                continue
+            self._ttk.Label(
+                dialog,
+                text=f"{variable['name']} ({symbol}, {unit})",
+            ).grid(row=row, column=0, sticky="w", padx=12, pady=(6, 0))
+            entry = self._tk.Entry(dialog)
+            entry.grid(row=row + 1, column=0, sticky="ew", padx=12)
+            known_value = suggestion.known_values.get(symbol, {})
+            if known_value:
+                entry.insert(0, known_value["value"])
+            input_entries[symbol] = (entry, unit)
+            row += 2
+        if not input_entries:
+            self._ttk.Label(
+                dialog,
+                text="No explicit input values are available to prefill.",
+                wraplength=500,
+            ).grid(row=row, column=0, sticky="w", padx=12, pady=8)
+            row += 1
+        if suggestion.notes:
+            self._ttk.Label(
+                dialog,
+                text="\n".join(suggestion.notes),
+                wraplength=500,
+            ).grid(row=row, column=0, sticky="w", padx=12)
+            row += 1
         self._ttk.Button(
             dialog,
             text="Calculate",
@@ -864,24 +1041,26 @@ class _AstroSolverWindow:
                 dialog,
                 suggestion,
                 target.get(),
-                values.get("1.0", "end").strip(),
+                {
+                    symbol: {
+                        "value": entry.get().strip(),
+                        "unit": unit,
+                    }
+                    for symbol, (entry, unit) in input_entries.items()
+                    if entry.get().strip()
+                },
             ),
-        ).grid(row=5, column=0, sticky="e", padx=12, pady=12)
+        ).grid(row=row, column=0, sticky="e", padx=12, pady=12)
 
     def _run_suggested_calculation(
         self,
         dialog: Any,
         suggestion: Any,
         target_symbol: str,
-        raw_values: str,
+        known_values: dict[str, dict[str, str]],
     ) -> None:
-        try:
-            values = json.loads(raw_values)
-        except json.JSONDecodeError as error:
-            self._status.set(f"Solver values must be valid JSON: {error.msg}")
-            return
-        if not isinstance(values, dict):
-            self._status.set("Solver values must be a JSON object.")
+        if not isinstance(known_values, dict):
+            self._status.set("Enter numeric values for the equation variables.")
             return
         if target_symbol not in suggestion.target_symbols:
             self._status.set("Choose a valid target variable.")
@@ -891,7 +1070,7 @@ class _AstroSolverWindow:
                 initialize(connection)
                 response = AstroSolverService(connection).answer(
                     f"Calculate {suggestion.equation_name}.",
-                    known_values=values,
+                    known_values=known_values,
                     target_variable=target_symbol,
                     equation_id=suggestion.equation_id,
                 )
@@ -908,17 +1087,23 @@ class _AstroSolverWindow:
     @staticmethod
     def _response_text(response: Any) -> str:
         if response.fact_lookup_answer is not None:
-            return response.fact_lookup_answer
+            return clean_status_text(response.fact_lookup_answer)
         qualitative_answer = getattr(response, "qualitative_answer", None)
         if qualitative_answer is not None:
             suggestion = getattr(response, "solver_suggestion", None)
             if suggestion is None:
                 return qualitative_answer
+            equation = format_equation(
+                suggestion.equation_name,
+                suggestion.formula,
+                getattr(suggestion, "variables", ()),
+            )
             return (
                 f"{qualitative_answer}\n\n"
-                f"Quantitative solver available: {suggestion.equation_name} "
-                f"({suggestion.formula}). Choose Open quantitative solver "
-                "to review explicit inputs."
+                f"This looks like a calculation for the "
+                f"{suggestion.equation_name}.\n"
+                f"{equation}\n"
+                "Choose Open quantitative solver to review explicit inputs."
             )
         if response.clarification_prompt:
             return response.clarification_prompt
@@ -939,8 +1124,8 @@ class _AstroSolverWindow:
                 )
             else:
                 result = (
-                    "Calculation status: "
-                    + calculation.status.replace("_", " ")
+                    "This calculation could not be completed with the current "
+                    "inputs. Check the equation details or provide missing values."
                 )
             if calculation.source_citations:
                 result += "\n\nSources:\n" + "\n".join(
@@ -948,9 +1133,6 @@ class _AstroSolverWindow:
                 )
             if calculation.warnings:
                 result += "\n\nNotes:\n" + "\n".join(calculation.warnings)
-            context = getattr(response, "calculation_context", None)
-            if context:
-                result += "\n\n" + context
             return result
 
         knowledge = response.knowledge
@@ -966,7 +1148,13 @@ class _AstroSolverWindow:
                 answers.append(description)
             answers.extend(source.citation for source in astronomical_object.sources)
         for equation in knowledge.equations:
-            answers.append(f"{equation.name}: {equation.formula}")
+            answers.append(
+                format_equation(
+                    equation.name,
+                    equation.formula,
+                    equation.variables,
+                )
+            )
             answers.extend(source.citation for source in equation.sources)
         if not answers:
             return (
@@ -976,9 +1164,15 @@ class _AstroSolverWindow:
         result = "\n\n".join(dict.fromkeys(answers))
         suggestion = getattr(response, "solver_suggestion", None)
         if suggestion is not None:
+            equation = format_equation(
+                suggestion.equation_name,
+                suggestion.formula,
+                getattr(suggestion, "variables", ()),
+            )
             result += (
-                "\n\nQuantitative solver available: "
-                f"{suggestion.equation_name} ({suggestion.formula}). "
+                "\n\nThis looks like a calculation for the "
+                f"{suggestion.equation_name}.\n"
+                f"{equation}\n"
                 "Choose Open quantitative solver to review explicit inputs."
             )
         return result

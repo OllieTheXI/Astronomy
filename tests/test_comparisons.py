@@ -262,6 +262,7 @@ def test_cli_runs_fact_lookup_and_comparison_end_to_end(tmp_path, capsys):
             "of",
             "Andromeda",
             "Galaxy?",
+            "--json",
         ]
     ) == 0
     fact = json.loads(capsys.readouterr().out)

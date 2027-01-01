@@ -16,8 +16,14 @@ from astrosolver.parser.models import (
 from astrosolver.parser.quantity_extractor import extract_quantities
 from astrosolver.parser.tokenizer import normalize_text, tokenize
 from astrosolver.parser.unit_normalizer import normalize_unit
+from astrosolver.ranking_cache import (
+    database_ranking_context,
+    load_or_build_ranking_index,
+    ranking_cache_path_for_connection,
+)
 from astrosolver.ranking import (
     DEFAULT_RANKING_CONFIG,
+    has_content_support,
     lexical_tokens,
     rank_documents,
 )
@@ -71,6 +77,36 @@ _PROPERTY_SYNONYMS = {
 }
 _COMPARISON_PATTERN = re.compile(
     r"\b(?:compare|comparison|contrast|versus|vs\.?|difference|differ)\b",
+    re.IGNORECASE,
+)
+_CHUNK_PROMPT = re.compile(
+    r"^\s*(?:define|describe|explain|calculate|compute|determine|estimate|"
+    r"find|solve|could|would|should|can|will|might|"
+    r"does|do|is|are|what\s+(?:is|are|does)|"
+    r"tell\s+me\s+about|meaning\s+of|why\s+(?:is|are|does|do)|"
+    r"how\s+(?:is|are|does|do)|what\s+causes|what\s+makes)\s+",
+    re.IGNORECASE,
+)
+_CHUNK_BOUNDARY = re.compile(
+    r"\b(?:a|an|the|this|that|and|as|because|by|for|from|given|if|in|"
+    r"inside|into|of|on|"
+    r"outside|that|through|to|using|versus|vs\.?|when|where|with|"
+    r"work|works|show|shows|change|changes|measure|measures|relate|"
+    r"relates|reveal|reveals|indicate|indicates|demonstrate|"
+    r"demonstrates|determine|determines|estimate|estimates|cause|"
+    r"causes|form|forms|emit|emits|orbit|orbits|have|has|make|makes|"
+    r"provide|provides|explain|explains|describe|describes|"
+    r"calculate|calculates|is|are|was|were|does|do|can|will|would|"
+    r"exist|exists|become|becomes|appear|appears|found|find|saw|see|"
+    r"might|"
+    r"should|blue|red|hot|cold|bright|dim|noisy|imaginary|intense|"
+    r"larger|smaller|older|younger|hotter|colder|brighter|dimmer|"
+    r"re[- ]?emit(?:s)?)\b",
+    re.IGNORECASE,
+)
+_CHUNK_TARGET_VERBS = re.compile(
+    r"\b(?:reveal|reveals|indicate|indicates|demonstrate|demonstrates|"
+    r"determine|determines|estimate|estimates)\b",
     re.IGNORECASE,
 )
 _TARGET_TERMS = {
@@ -144,7 +180,141 @@ def parse_question(
         ambiguities=tuple(dict.fromkeys(ambiguities)),
         fact_lookup_intent=fact_intent,
         intent_labels=intent_labels,
+        primary_noun_chunks=_extract_primary_noun_chunks(text),
     )
+
+
+def _extract_primary_noun_chunks(text: str) -> tuple[str, ...]:
+    """Extract deterministic entity phrases for whole-chunk validation."""
+    candidates: list[str] = []
+    if _COMPARISON_PATTERN.search(text):
+        segments = re.split(
+            r"\b(?:to|with|against|and|versus|vs\.?)\b",
+            text,
+            flags=re.IGNORECASE,
+        )
+        candidates.extend(
+            _clean_noun_chunk(
+                re.sub(
+                    r"^\s*(?:compare|comparison|contrast|difference\s+between|"
+                    r"between|how\s+heavy)\s+",
+                    "",
+                    segment,
+                    flags=re.IGNORECASE,
+                )
+            )
+            for segment in segments
+        )
+    else:
+        candidates.extend(_determiner_noun_chunks(text))
+        candidates.extend(_prepositional_noun_chunks(text))
+        prompt = _CHUNK_PROMPT.match(text)
+        remainder = text[prompt.end():] if prompt is not None else text
+        if re.search(r"\b(?:and|or)\b", remainder, re.IGNORECASE):
+            candidates.extend(
+                _clean_noun_chunk(segment)
+                for segment in re.split(
+                    r"\b(?:and|or)\b",
+                    remainder,
+                    flags=re.IGNORECASE,
+                )
+            )
+        if prompt is not None:
+            target_match = _CHUNK_TARGET_VERBS.search(remainder)
+            has_target = False
+            if target_match is not None:
+                target = _clean_noun_chunk(remainder[target_match.end():])
+                if target and not target.casefold().startswith("how "):
+                    candidates.append(target)
+                    has_target = True
+            subject = _clean_noun_chunk(remainder)
+            if subject and not has_target:
+                candidates.append(subject)
+        elif not candidates:
+            candidates.append(_clean_noun_chunk(text))
+
+    chunks = []
+    seen = set()
+    for candidate in candidates:
+        chunk = _clean_noun_chunk(candidate)
+        words = lexical_tokens(chunk)
+        if len(words) < 2:
+            continue
+        key = " ".join(words)
+        if key not in seen:
+            seen.add(key)
+            chunks.append(chunk)
+    return tuple(chunks)
+
+
+def _determiner_noun_chunks(text: str) -> tuple[str, ...]:
+    chunks = []
+    for match in re.finditer(r"\b(?:a|an|the|this|that)\s+", text, re.IGNORECASE):
+        prefix = text[:match.start()].rstrip()
+        if not re.search(
+            r"\b(?:and|against|around|at|between|by|from|in|inside|of|on|"
+            r"through|to|with|versus|vs\.?|is|are|was|were|does|do|can|"
+            r"will|would|should|might|find|found|see|saw|has|have|"
+            r"contain|contains|called|known)$",
+            prefix,
+            re.IGNORECASE,
+        ):
+            continue
+        chunk = _clean_noun_chunk(text[match.end():])
+        if len(lexical_tokens(chunk)) >= 2:
+            chunks.append(chunk)
+    return tuple(chunks)
+
+
+def _prepositional_noun_chunks(text: str) -> tuple[str, ...]:
+    chunks = []
+    for match in re.finditer(
+        r"\b(?P<preposition>around|between|from|in|inside|near|of|on|"
+        r"through|to|within|with)\s+",
+        text,
+        re.IGNORECASE,
+    ):
+        remainder = text[match.end():]
+        first_word = re.match(r"[A-Za-z][A-Za-z'-]*", remainder)
+        introduced = re.match(
+            r"(?:a|an|the|this|that)\s+",
+            remainder,
+            re.IGNORECASE,
+        )
+        property_phrase = re.search(
+            r"\b(?:color|colour|distance|mass|luminosity|brightness|"
+            r"temperature|size|radius|period|velocity|age|magnitude)\s+$",
+            text[:match.start()],
+            re.IGNORECASE,
+        )
+        if (
+            introduced is None
+            and property_phrase is None
+            and (first_word is None or not first_word.group().istitle())
+        ):
+            continue
+        chunk = _clean_noun_chunk(remainder)
+        if len(lexical_tokens(chunk)) >= 2:
+            chunks.append(chunk)
+    return tuple(chunks)
+
+
+def _clean_noun_chunk(text: str) -> str:
+    chunk = text.strip(" \t\n\"'`.,?!;:")
+    chunk = re.sub(
+        r"^(?:(?:a|an|the|this|that|these|those)\s+)+",
+        "",
+        chunk,
+        flags=re.IGNORECASE,
+    )
+    boundary = _CHUNK_BOUNDARY.search(chunk)
+    if boundary is not None and boundary.start() > 0:
+        chunk = chunk[:boundary.start()]
+    chunk = re.sub(r"\s+", " ", chunk).strip(" \t\n\"'`.,?!;:")
+    words = lexical_tokens(chunk)
+    if len(words) > 1:
+        chunk = re.sub(r"\s+(?:properties|property)$", "", chunk, flags=re.IGNORECASE)
+    return chunk
 
 
 def _make_fact_lookup_intent(
@@ -264,7 +434,8 @@ def _match_concepts(
     rows = connection.execute(
         """
         SELECT concepts.concept_id, concepts.name,
-               concepts.verification_status, synonyms.term, equations.name
+               concepts.verification_status, concepts.description,
+               concepts.detailed_explanation, synonyms.term, equations.name
         FROM concepts
         LEFT JOIN synonyms ON synonyms.concept_id = concepts.concept_id
         LEFT JOIN equations ON equations.concept_id = concepts.concept_id
@@ -272,15 +443,50 @@ def _match_concepts(
         """
     ).fetchall()
     documents: dict[int, list[str]] = defaultdict(list)
+    document_terms: dict[int, set[str]] = defaultdict(set)
+    labels: dict[int, set[str]] = defaultdict(set)
     details: dict[int, tuple[str, str]] = {}
-    for concept_id, name, status, synonym, equation_name in rows:
+    for (
+        concept_id,
+        name,
+        status,
+        description,
+        detailed_explanation,
+        synonym,
+        equation_name,
+    ) in rows:
         details[concept_id] = (name, status)
-        documents[concept_id].extend(
+        records = (
+            name,
+            description,
+            detailed_explanation,
+            synonym,
+            equation_name,
+        )
+        for term in records:
+            if term and term not in document_terms[concept_id]:
+                document_terms[concept_id].add(term)
+                documents[concept_id].append(term)
+        labels[concept_id].update(
             term for term in (name, synonym, equation_name) if term
         )
-    scored = rank_documents(text, documents)
+    index = load_or_build_ranking_index(
+        ranking_cache_path_for_connection(connection),
+        "qualitative_concepts",
+        documents,
+        fingerprint_context=database_ranking_context(connection),
+    )
+    scored = rank_documents(text, documents, index=index)
     matches: dict[int, ConceptMatch] = {}
-    for concept_id, name, status, synonym, equation_name in rows:
+    for (
+        concept_id,
+        name,
+        status,
+        _description,
+        _detailed_explanation,
+        synonym,
+        equation_name,
+    ) in rows:
         for term in (name, synonym, equation_name):
             if term and _contains_phrase(text, term):
                 current = matches.get(concept_id)
@@ -295,12 +501,19 @@ def _match_concepts(
     for concept_id, (score, matched_terms) in scored.items():
         if concept_id in matches:
             continue
+        if not has_content_support(
+            text,
+            documents[concept_id],
+            minimum_coverage=0.35,
+            minimum_supported_terms=2,
+        ):
+            continue
         name, status = details[concept_id]
         matched_roots = {
             token.split("~", 1)[0] for token in matched_terms
         }
         matched_term = max(
-            documents[concept_id],
+            labels[concept_id],
             key=lambda term: (
                 len(set(lexical_tokens(term)) & matched_roots),
                 len(term),

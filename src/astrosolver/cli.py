@@ -25,6 +25,7 @@ from astrosolver.application.service import generate_comparison_matrix
 from astrosolver.curation import (
     CurationJournal,
     journal_path_for_connection,
+    synchronize_curation_actions,
 )
 from astrosolver.db.setup import connect, initialize
 from astrosolver.evaluation import (
@@ -34,6 +35,11 @@ from astrosolver.evaluation import (
 )
 from astrosolver.ingestion.seed_loader import load_seed_directory
 from astrosolver.math_engine import unit_engine
+from astrosolver.presentation import (
+    clean_status_text,
+    format_equation,
+    format_equation_details,
+)
 from astrosolver.source_documents import (
     index_source_document,
     register_source_manifest,
@@ -62,6 +68,12 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     with closing(connect(arguments.database)) as connection:
         initialize(connection)
+        journal_path = journal_path_for_connection(connection)
+        if journal_path is not None:
+            synchronize_curation_actions(
+                connection,
+                CurationJournal(journal_path),
+            )
         if arguments.command == "init":
             result: Any = {"status": "initialized", "database": arguments.database}
         elif arguments.command == "seed":
@@ -75,7 +87,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             result = asdict(register_source_manifest(connection, manifest))
         elif arguments.command == "index-source":
             manifest = arguments.manifest or _default_source_manifest()
-            result = {
+            result: dict[str, Any] = {
                 "status": "indexed",
                 "document_key": arguments.document_key,
                 "pages": index_source_document(
@@ -195,6 +207,16 @@ def main(argv: Sequence[str] | None = None) -> int:
                 arguments.source_citation,
                 arguments.description,
             )
+        elif arguments.command == "reject-edge":
+            result = _reject_edge(
+                connection,
+                _journal_for_connection(connection),
+                arguments.concept,
+                arguments.related_concept,
+                arguments.relationship,
+                arguments.source_citation,
+                arguments.note,
+            )
         else:
             response = AstroSolverService(connection).answer(
                 " ".join(arguments.question),
@@ -243,6 +265,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                     result["calculation_context"] = (
                         response.calculation_context
                     )
+                if not arguments.json_output and not arguments.verbose:
+                    Console().print(_human_response(response))
+                    return 0
     print(json.dumps(result, indent=2))
     return 0
 
@@ -412,6 +437,16 @@ def _argument_parser() -> argparse.ArgumentParser:
     approve_edge.add_argument("--source-citation", required=True)
     approve_edge.add_argument("--description")
 
+    reject_edge = commands.add_parser(
+        "reject-edge",
+        help="record a rejected sourced concept relationship",
+    )
+    reject_edge.add_argument("--concept", required=True)
+    reject_edge.add_argument("--related-concept", required=True)
+    reject_edge.add_argument("--relationship", required=True)
+    reject_edge.add_argument("--source-citation", required=True)
+    reject_edge.add_argument("--note", required=True)
+
     ask = commands.add_parser(
         "ask",
         help="retrieve local knowledge or run a supported calculation",
@@ -439,6 +474,12 @@ def _argument_parser() -> argparse.ArgumentParser:
         "--verbose",
         action="store_true",
         help="include structured parser and calculation diagnostics",
+    )
+    ask.add_argument(
+        "--json",
+        dest="json_output",
+        action="store_true",
+        help="print the concise structured response as JSON",
     )
 
     hr_plot = commands.add_parser(
@@ -474,10 +515,15 @@ def _concise_response(response: ServiceResponse) -> dict[str, Any]:
         }
 
     if response.qualitative_answer is not None:
-        return {
+        result = {
             "status": response.status,
             "answer": response.qualitative_answer,
         }
+        if response.abstention_context is not None:
+            result["abstention_context"] = asdict(
+                response.abstention_context
+            )
+        return result
 
     if response.calculation is not None:
         calculation = response.calculation
@@ -573,6 +619,121 @@ def _concise_response(response: ServiceResponse) -> dict[str, Any]:
             "local database."
         ),
     }
+
+
+def _human_response(response: ServiceResponse) -> str:
+    if response.fact_lookup_answer is not None:
+        return clean_status_text(response.fact_lookup_answer)
+    if response.qualitative_answer is not None:
+        answer = response.qualitative_answer
+        suggestion = response.solver_suggestion
+        if suggestion is None:
+            return answer
+        equation = format_equation(
+            suggestion.equation_name,
+            suggestion.formula,
+            suggestion.variables,
+        )
+        details = format_equation_details(
+            assumptions=suggestion.assumptions,
+            validity_conditions=suggestion.validity_conditions,
+            description=suggestion.description,
+        )
+        if details:
+            equation += f"\n\nDetails\n{details}"
+        return (
+            f"{answer}\n\n"
+            f"This looks like a calculation for the "
+            f"{suggestion.equation_name}.\n"
+            f"{equation}\n"
+            f"Use --equation-id {suggestion.equation_id} and --values "
+            "to calculate."
+        )
+    if response.clarification_prompt:
+        return response.clarification_prompt
+    if response.calculation is not None:
+        calculation = response.calculation
+        if calculation.status == "success":
+            result = (
+                f"Computed result: {calculation.target_variable_name}: "
+                f"{calculation.final_numerical_result}"
+            )
+            if calculation.final_unit:
+                result += f" {calculation.final_unit}"
+        elif calculation.missing_variables:
+            result = (
+                "Please provide values for: "
+                + ", ".join(calculation.missing_variables)
+                + "."
+            )
+        elif calculation.possible_solutions:
+            result = (
+                "The equation has multiple possible solutions; provide "
+                "additional constraints to select one."
+            )
+        else:
+            result = (
+                "The calculation could not be completed with the current "
+                "inputs. Review the equation details or provide missing values."
+            )
+        equation = next(
+            (
+                item
+                for item in response.knowledge.equations
+                if item.equation_id == calculation.equation_id
+            ),
+            None,
+        )
+        if equation is not None:
+            result += (
+                "\n\n"
+                + format_equation(
+                    equation.name,
+                    equation.formula,
+                    equation.variables,
+                )
+            )
+            details = format_equation_details(
+                assumptions=equation.assumptions,
+                validity_conditions=equation.validity_conditions,
+                description=equation.description,
+            )
+            if details:
+                result += "\n\nDetails\n" + details
+        if calculation.source_citations:
+            result += "\n\nSources\n" + "\n".join(
+                calculation.source_citations
+            )
+        if calculation.warnings:
+            result += "\n\nNotes\n" + "\n".join(calculation.warnings)
+        return result
+    knowledge = response.knowledge
+    if knowledge.concepts:
+        concept = next(
+            (
+                item
+                for item in knowledge.concepts
+                if item.description or item.detailed_explanation
+            ),
+            knowledge.concepts[0],
+        )
+        return (
+            concept.description
+            or concept.detailed_explanation
+            or concept.name
+        )
+    if knowledge.objects:
+        item = knowledge.objects[0]
+        return item.attributes.get("description") or item.primary_name
+    if knowledge.equations:
+        return "\n\n".join(
+            format_equation(item.name, item.formula, item.variables)
+            for item in knowledge.equations[:3]
+        )
+    return (
+        "No directly matched, source-backed answer was found in the "
+        "local database."
+    )
 
 
 def print_comparison_table(matrix: dict[str, list[str]]) -> None:
@@ -835,13 +996,51 @@ def _approve_edge(
             related_concept=related_concept_name,
             relationship=relationship.strip(),
             source_citation=source_citation,
+            description=description,
             human_approved=True,
+            created=existing is None,
         )
     return {
         "status": "edge_approved",
         "concept": concept_name,
         "related_concept": related_concept_name,
         "relationship": relationship.strip(),
+        "source": source_citation,
+        "event_id": event_id,
+    }
+
+
+def _reject_edge(
+    connection: sqlite3.Connection,
+    journal: CurationJournal,
+    concept_name: str,
+    related_concept_name: str,
+    relationship: str,
+    source_citation: str,
+    note: str,
+) -> dict[str, Any]:
+    concept_id = _concept_id(connection, concept_name)
+    related_id = _concept_id(connection, related_concept_name)
+    if concept_id == related_id:
+        raise ValueError("a concept cannot have a relationship to itself")
+    source = connection.execute(
+        "SELECT source_id FROM sources WHERE citation = ? COLLATE NOCASE",
+        (source_citation,),
+    ).fetchall()
+    if len(source) != 1:
+        raise LookupError(f"source citation {source_citation!r} was not found uniquely")
+    event_id = journal.reject_edge(
+        concept=concept_name,
+        related_concept=related_concept_name,
+        relationship=relationship,
+        source_citation=source_citation,
+        note=note,
+    )
+    return {
+        "status": "edge_rejected",
+        "concept": concept_name,
+        "related_concept": related_concept_name,
+        "relationship": relationship,
         "source": source_citation,
         "event_id": event_id,
     }
@@ -863,40 +1062,13 @@ def _undo_curation(
         for event in events
     ):
         raise ValueError(f"curation event {event_id!r} is already undone")
+    result = journal.undo_event(event_id, note)
     if (
         target.get("event") == "approved_curation"
-        and target.get("action") == "alias"
-        and target.get("created") is True
+        and target.get("action") in {"alias", "edge"}
     ):
-        undone = {
-            event.get("target_event_id")
-            for event in events
-            if event.get("event") == "undo"
-        }
-        other_approvals = [
-            event
-            for event in events
-            if event.get("event") == "approved_curation"
-            and event.get("action") == "alias"
-            and event.get("concept") == target.get("concept")
-            and event.get("term") == target.get("term")
-            and event.get("event_id") != event_id
-            and event.get("event_id") not in undone
-        ]
-        if not other_approvals:
-            concept_id = _concept_id(
-                connection,
-                str(target.get("concept", "")),
-            )
-            with connection:
-                connection.execute(
-                    """
-                    DELETE FROM synonyms
-                    WHERE concept_id = ? AND term = ? COLLATE NOCASE
-                    """,
-                    (concept_id, target.get("term")),
-                )
-    return journal.undo_event(event_id, note)
+        synchronize_curation_actions(connection, journal)
+    return result
 
 
 def _concept_id(connection: sqlite3.Connection, concept_name: str) -> int:

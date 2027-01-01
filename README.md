@@ -138,12 +138,21 @@ schema and indexed content, search configuration, and indexer version. Stale
 or invalid caches are rebuilt to a same-directory temporary file and swapped
 into place atomically.
 
+Concept, alias, and approved-claim ranking statistics are persisted separately
+in `<database>.retrieval-index.json`. It stores per-document term frequencies,
+corpus document frequencies and average length, normalized phrases, and
+character n-grams used for fuzzy ranking. Cache fingerprints include the
+relevant record text, SQLite schema/version for database-backed collections,
+ranking configuration, stop words, and indexer version. Both caches are local
+derived data; SQLite and the curation journal remain authoritative.
+
 ## Retrieval evaluation and integrity
 
 The versioned golden suite at
 [`data/evaluation/golden_queries.json`](./data/evaluation/golden_queries.json)
 covers definitions, hybrid mechanisms, a misspelled informal query, an H-R
-diagram query, and an out-of-scope trap. Run all deterministic scoring
+diagram query, a strict one-word typo, an abbreviation alias, and an
+out-of-scope trap. Run all deterministic scoring
 ablations or inspect one mode:
 
 ```bash
@@ -201,6 +210,38 @@ locators. This is deterministic retrieval and rule-based composition, not
 semantic-model inference, model training, or an AI API. Documents with unknown
 or non-permitted reuse status cannot be indexed through the supported workflow.
 
+An out-of-scope qualitative abstention includes a deterministic
+`abstention_context`: recognized concept names, unmatched normalized query
+terms, up to five alphabetically ordered one-hop concept pivots, and an
+optional equation handoff. The handoff ranks equation names, descriptions,
+assumptions, validity conditions, and declared variable names/descriptions
+with local BM25/TF-IDF and fuzzy matching; it requires a minimum score of 6,
+at least two distinct matched query terms in the combined equation record and
+in the equation name. Tied solver matches are omitted. The desktop window
+renders the missing/recognized
+pieces, clickable concept pivots, and a solver action; only explicit
+unit-compatible values are prefilled.
+Primary multi-word noun chunks are checked against complete registered
+concepts, aliases, equations, variables, and astronomical-object names across
+question types. A partial token hit cannot validate an otherwise unknown
+compound such as "Dyson sphere". Single-word typo retrieval remains available.
+
+The context payload has this JSON shape:
+
+```json
+{
+  "reason": "out_of_scope",
+  "recognized_pieces": ["Stellar parallax"],
+  "missing_pieces": ["quasar", "blue"],
+  "graph_pivots": ["Galaxy distance"],
+  "solver_handoff": {"id": 16, "name": "Uniform-sphere free-fall time"}
+}
+```
+
+`solver_handoff` is `null` when no unambiguous quantitative candidate passes
+the matching threshold. Evaluation reports include this payload for predicted
+abstentions.
+
 `astrosolver.retrieval` returns local records with source locators, and
 `astrosolver.application.AstroSolverService` coordinates retrieval and
 calculation. A calculation requires an unambiguous equation and target plus
@@ -208,14 +249,17 @@ explicit symbol-keyed input values; errors are surfaced to the caller.
 
 ## Command-line interface
 
-The CLI operates locally and prints concise JSON answers by default. Use
-`--verbose` on `ask` when structured parser and calculation diagnostics are
-needed; those diagnostics are not shown in the normal answer:
+The CLI operates locally and prints a readable answer by default. Equation
+handoffs include formatted symbols and plain-English variable definitions;
+assumptions and validity regimes appear in a Details section. Use `--json` for
+a concise structured response or `--verbose` for parser and calculation
+diagnostics:
 
 ```bash
 astrosolver --database astro.db init
 astrosolver --database astro.db seed
 astrosolver --database astro.db ask "What is the distance modulus?"
+astrosolver --database astro.db ask "What is the distance modulus?" --json
 astrosolver --database astro.db ask "Calculate the distance from apparent and absolute magnitude" \
   --values '{"m":{"value":"8","unit":"dimensionless"},"M":{"value":"3","unit":"dimensionless"}}'
 astrosolver --database astro.db ask "What is the distance of Andromeda Galaxy?"
@@ -227,15 +271,19 @@ astrosolver --database astro.db feedback "Explain stellar parallax" --entity-typ
 astrosolver --database astro.db approve-alias --concept "Stellar parallax" --term "geometric parallax"
 astrosolver --database astro.db approve-claim --concept "Stellar parallax" --claim "A sourced claim." --source-citation "OpenStax, Astronomy 2e, Section 19.2: Surveying the Stars"
 astrosolver --database astro.db approve-edge --concept "Stellar parallax" --related-concept "Galaxy distance" --relationship "estimates" --source-citation "OpenStax, Astronomy 2e, Section 19.2: Surveying the Stars"
+astrosolver --database astro.db reject-edge --concept "Stellar parallax" --related-concept "Galaxy distance" --relationship "estimates" --source-citation "OpenStax, Astronomy 2e, Section 19.2: Surveying the Stars" --note "The cited source does not establish this edge."
+astrosolver --database astro.db undo-curation <event-id> --note "Reconsidered the curation action."
 ```
 
 The curation commands are intentionally explicit. `gaps` reviews grouped
 unanswered questions; `resolve-gap` records a human review; `feedback` accepts
-one query-specific relevance judgment. `approve-alias`, `approve-claim`, and
-`approve-edge` require a deliberate operator action. Claims are quarantined in
-the local journal and remain unverified until their source is independently
-reviewed. Only citations already present in the local database can be attached
-to approved claims and relationships.
+one query-specific relevance judgment. `approve-alias`, `approve-claim`,
+`approve-edge`, and `reject-edge` require a deliberate operator action.
+`undo-curation` appends an undo event; aliases and graph edges are reconciled
+with SQLite from the journal on the next CLI or service startup. Claims are
+quarantined in the local journal and remain unverified until their source is
+independently reviewed. Only citations already present in the local database
+can be attached to approved claims and relationships.
 
 Object-property answers use stored, cited measurements. Comparisons show a
 property matrix, convert compatible units to the first available unit in each

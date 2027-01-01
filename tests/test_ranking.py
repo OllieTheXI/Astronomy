@@ -27,3 +27,18 @@ def test_bm25_and_fuzzy_matching_are_stable_and_rank_relevant_records():
     assert 2 not in scores
     assert scores[1][0] == reordered[1][0]
     assert any(term.startswith("stellr~") for term in scores[1][1])
+
+
+def test_fuzzy_matching_recovers_an_adjacent_transposition_without_lexical_fallback():
+    documents = {1: ("Cepheid period-luminosity relation",)}
+
+    fuzzy_scores = rank_documents("Define a cephied.", documents)
+    lexical_scores = rank_documents(
+        "Define a cephied.",
+        documents,
+        include_fuzzy=False,
+    )
+
+    assert 1 in fuzzy_scores
+    assert any(term.startswith("cephied~") for term in fuzzy_scores[1][1])
+    assert lexical_scores == {}

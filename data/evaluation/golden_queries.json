@@ -48,6 +48,32 @@
       "abstain": false
     },
     {
+      "id": "cepheid-strict-fuzzy",
+      "category": "informal_typo",
+      "query": "Define a cephied.",
+      "expected_intents": ["define"],
+      "required_source_ids": ["leavitt-1912"],
+      "expected_locators": {
+        "leavitt-1912": {
+          "page": "1"
+        }
+      },
+      "abstain": false
+    },
+    {
+      "id": "hr-abbreviation-alias",
+      "category": "informal",
+      "query": "Define the HR.",
+      "expected_intents": ["define"],
+      "required_source_ids": ["openstax-hr-diagram"],
+      "expected_locators": {
+        "openstax-hr-diagram": {
+          "section": "Features of the H-R Diagram"
+        }
+      },
+      "abstain": false
+    },
+    {
       "id": "hr-diagram-informal",
       "category": "informal",
       "query": "How does the H-R diagram show how stars change?",

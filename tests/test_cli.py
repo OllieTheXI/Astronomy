@@ -88,6 +88,7 @@ def test_cli_answers_earth_sun_distance_concisely(tmp_path, capsys):
             "to",
             "the",
             "Sun?",
+            "--json",
         ]
     ) == 0
 
@@ -111,6 +112,7 @@ def test_cli_returns_cited_qualitative_answer_concisely(tmp_path, capsys):
             str(database),
             "ask",
             "Why is a starburst galaxy an intense episode of star formation?",
+            "--json",
         ]
     ) == 0
 
@@ -119,6 +121,30 @@ def test_cli_returns_cited_qualitative_answer_concisely(tmp_path, capsys):
     assert "Source-backed explanation:" in result["answer"]
     assert "NASA Hubble Messier Catalog: Messier 82" in result["answer"]
     assert "knowledge" not in result
+
+
+def test_cli_returns_structured_abstention_context(tmp_path, capsys):
+    database = tmp_path / "abstention.db"
+    assert main(["--database", str(database), "seed"]) == 0
+    capsys.readouterr()
+
+    assert main(
+        [
+            "--database",
+            str(database),
+            "ask",
+            "What color is the sound inside a black hole?",
+            "--json",
+        ]
+    ) == 0
+
+    result = json.loads(capsys.readouterr().out)
+    assert result["status"] == "abstain"
+    context = result["abstention_context"]
+    assert context["reason"] == "out_of_scope"
+    assert context["recognized_pieces"] == ["Black hole"]
+    assert {"color", "sound"} <= set(context["missing_pieces"])
+    assert context["solver_handoff"] is None
 
 
 def test_cli_curation_workflow_approves_local_knowledge_and_reviews_gaps(
@@ -184,6 +210,7 @@ def test_cli_curation_workflow_approves_local_knowledge_and_reviews_gaps(
             "Explain",
             "stellar",
             "parallax.",
+            "--json",
         ]
     ) == 0
     answer = json.loads(capsys.readouterr().out)["answer"]
@@ -221,6 +248,51 @@ def test_cli_curation_workflow_approves_local_knowledge_and_reviews_gaps(
     capsys.readouterr()
     assert main(["--database", str(database), "gaps"]) == 0
     assert json.loads(capsys.readouterr().out)["unanswered_questions"] == []
+
+
+def test_cli_default_ask_output_is_human_readable(tmp_path, capsys):
+    database = tmp_path / "readable.db"
+    assert main(["--database", str(database), "seed"]) == 0
+    capsys.readouterr()
+
+    assert main(
+        [
+            "--database",
+            str(database),
+            "ask",
+            "Explain",
+            "Wien",
+            "wavelength",
+            "displacement",
+            "law.",
+        ]
+    ) == 0
+
+    output = capsys.readouterr().out
+    assert "This looks like a calculation for the" in output
+    assert "λ_peak" in output
+    assert "Where" in output
+    assert "partially_verified" not in output
+    assert '"solver_suggestion"' not in output
+
+    assert main(
+        [
+            "--database",
+            str(database),
+            "ask",
+            "What",
+            "is",
+            "the",
+            "distance",
+            "of",
+            "Andromeda",
+            "Galaxy?",
+        ]
+    ) == 0
+    fact_output = capsys.readouterr().out
+    assert not fact_output.lstrip().startswith("{")
+    assert "verification:" not in fact_output.casefold()
+    assert "partially_verified" not in fact_output
 
 
 def test_cli_records_query_specific_relevance_feedback(tmp_path, capsys):
@@ -339,6 +411,176 @@ def test_cli_undoes_a_created_alias_and_keeps_audit_history(
         "approved_curation",
         "undo",
     ]
+
+
+def test_cli_recovers_alias_undo_after_database_delete_failure(
+    tmp_path,
+    capsys,
+):
+    database = tmp_path / "undo-recovery.db"
+    assert main(["--database", str(database), "seed"]) == 0
+    capsys.readouterr()
+    assert main(
+        [
+            "--database",
+            str(database),
+            "approve-alias",
+            "--concept",
+            "Stellar parallax",
+            "--term",
+            "recovery alias",
+        ]
+    ) == 0
+    approved = json.loads(capsys.readouterr().out)
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            """
+            CREATE TRIGGER block_alias_undo
+            BEFORE DELETE ON synonyms
+            WHEN OLD.term = 'recovery alias'
+            BEGIN
+                SELECT RAISE(ABORT, 'simulated delete failure');
+            END
+            """
+        )
+
+    with pytest.raises(sqlite3.IntegrityError):
+        main(
+            [
+                "--database",
+                str(database),
+                "undo-curation",
+                approved["event_id"],
+                "--note",
+                "Exercise recovery.",
+            ]
+        )
+
+    with sqlite3.connect(database) as connection:
+        connection.execute("DROP TRIGGER block_alias_undo")
+    assert main(["--database", str(database), "curation-log"]) == 0
+    events = json.loads(capsys.readouterr().out)["events"]
+
+    with sqlite3.connect(database) as connection:
+        assert connection.execute(
+            "SELECT COUNT(*) FROM synonyms WHERE term = ?",
+            ("recovery alias",),
+        ).fetchone() == (0,)
+    assert [event["event"] for event in events[-2:]] == [
+        "approved_curation",
+        "undo",
+    ]
+
+
+def test_cli_rejects_and_undoes_associative_and_taxonomy_edges(
+    tmp_path,
+    capsys,
+):
+    database = tmp_path / "edge-curation.db"
+    citation = "OpenStax, Astronomy 2e, Section 19.2: Surveying the Stars"
+    assert main(["--database", str(database), "seed"]) == 0
+    capsys.readouterr()
+
+    approval_ids = []
+    for relationship in ("synthetic_association", "is-a"):
+        assert main(
+            [
+                "--database",
+                str(database),
+                "approve-edge",
+                "--concept",
+                "Stellar parallax",
+                "--related-concept",
+                "Galaxy distance",
+                "--relationship",
+                relationship,
+                "--source-citation",
+                citation,
+            ]
+        ) == 0
+        approval = json.loads(capsys.readouterr().out)
+        approval_ids.append(approval["event_id"])
+        with sqlite3.connect(database) as connection:
+            assert connection.execute(
+                """
+                SELECT COUNT(*) FROM concept_relationships
+                WHERE relationship_type = ?
+                """,
+                (relationship,),
+            ).fetchone() == (1,)
+
+        assert main(
+            [
+                "--database",
+                str(database),
+                "undo-curation",
+                approval["event_id"],
+                "--note",
+                "Remove this test relationship.",
+            ]
+        ) == 0
+        capsys.readouterr()
+        with sqlite3.connect(database) as connection:
+            assert connection.execute(
+                """
+                SELECT COUNT(*) FROM concept_relationships
+                WHERE relationship_type = ?
+                """,
+                (relationship,),
+            ).fetchone() == (0,)
+
+    rejection_ids = []
+    for relationship in (
+        "synthetic_rejected_relation",
+        "is-a",
+    ):
+        assert main(
+            [
+                "--database",
+                str(database),
+                "reject-edge",
+                "--concept",
+                "Stellar parallax",
+                "--related-concept",
+                "Galaxy distance",
+                "--relationship",
+                relationship,
+                "--source-citation",
+                citation,
+                "--note",
+                "The cited source does not establish this edge.",
+            ]
+        ) == 0
+        rejected = json.loads(capsys.readouterr().out)
+        assert rejected["status"] == "edge_rejected"
+        rejection_ids.append(rejected["event_id"])
+        assert main(
+            [
+                "--database",
+                str(database),
+                "undo-curation",
+                rejected["event_id"],
+                "--note",
+                "Reopen the rejected edge for review.",
+            ]
+        ) == 0
+        capsys.readouterr()
+
+    journal = CurationJournal(
+        database.with_name("edge-curation.db.curation.jsonl")
+    )
+    events = journal.audit_events()
+    assert [event["action"] for event in events if event["event"] == "approved_curation"] == [
+        "edge",
+        "edge",
+    ]
+    assert sum(event["event"] == "rejected_edge" for event in events) == 2
+    assert sum(event["event"] == "undo" for event in events) == 4
+    assert all(
+        event["target_event_id"] in {*approval_ids, *rejection_ids}
+        for event in events
+        if event["event"] == "undo"
+    )
 
 
 def test_cli_surfaces_ambiguous_values_json(tmp_path):

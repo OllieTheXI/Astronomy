@@ -9,6 +9,7 @@ from astrosolver import gui
 from astrosolver.cli import main
 from astrosolver.curation import CurationJournal
 from astrosolver.db.setup import connect
+from astrosolver.presentation import format_formula
 from astrosolver.retrieval.knowledge import SourceReference
 
 SEED_DIRECTORY = Path(__file__).parents[1] / "data" / "seed"
@@ -133,8 +134,10 @@ def test_gui_displays_qualitative_notes_with_comparison_matrix(monkeypatch):
     window._table = Table()
     window._reasoning_text = Notes()
     window._related_text = Notes()
+    window._details_text = Notes()
     window._reasoning_button = Button()
     window._related_button = Button()
+    window._details_button = Button()
     window._last_question = "Compare M31 and M82."
     response = SimpleNamespace(
         knowledge=SimpleNamespace(
@@ -366,7 +369,7 @@ def test_gui_citation_ids_open_a_source_card_drawer(tmp_path):
     assert window._tk.drawer.title_text == "AstroSolver - Source card"
     assert "Synthetic clickable source" in window._tk.text.inserted
     assert "Synthetic clickable source" in window._source_card_text(source_id)
-    assert "partially_verified" in window._source_card_text(source_id)
+    assert "Partially verified" in window._source_card_text(source_id)
 
 
 def test_gui_capture_gap_and_markdown_export_preserve_citations(tmp_path):
@@ -464,3 +467,245 @@ def test_gui_feedback_is_saved_to_the_local_curation_journal(tmp_path):
         "Stellar parallax",
     ) == 1.0
     assert "Recorded local relevance feedback" in window._status.value
+
+
+def test_gui_renders_abstention_pivots_and_opens_solver_handoff():
+    class Frame:
+        visible = False
+
+        def grid(self, **_kwargs):
+            self.visible = True
+
+        def grid_remove(self):
+            self.visible = False
+
+    class Label:
+        text = ""
+
+        def configure(self, **kwargs):
+            self.text = kwargs.get("text", self.text)
+
+    class Question:
+        value = ""
+
+        def delete(self, _start, _end):
+            self.value = ""
+
+        def insert(self, _index, value):
+            self.value = value
+
+    class Button:
+        def __init__(self, _parent=None, **kwargs):
+            self.text = kwargs.get("text", "")
+            self.command = kwargs.get("command")
+            self.state = kwargs.get("state", "normal")
+
+        def configure(self, **kwargs):
+            self.text = kwargs.get("text", self.text)
+            self.state = kwargs.get("state", self.state)
+
+        def grid(self, **_kwargs):
+            pass
+
+        def destroy(self):
+            pass
+
+    class Element:
+        def grid(self, **_kwargs):
+            pass
+
+    class Dialog:
+        title_text = ""
+
+        def title(self, value):
+            self.title_text = value
+
+        def transient(self, _root):
+            pass
+
+        def columnconfigure(self, *_args, **_kwargs):
+            pass
+
+    class Text(Element):
+        contents = ""
+
+        def insert(self, _index, value):
+            self.contents = value
+
+        def get(self, *_args):
+            return self.contents
+
+    class FakeTk:
+        def __init__(self):
+            self.dialog = Dialog()
+
+        def Toplevel(self, _root):
+            return self.dialog
+
+        def StringVar(self, value=""):
+            return SimpleNamespace(get=lambda: value)
+
+        def Text(self, *_args, **_kwargs):
+            return Text()
+
+    class FakeTtk:
+        @staticmethod
+        def Button(*args, **kwargs):
+            return Button(*args, **kwargs)
+
+        @staticmethod
+        def Label(*_args, **_kwargs):
+            return Element()
+
+        @staticmethod
+        def Combobox(*_args, **_kwargs):
+            return Element()
+
+    context = SimpleNamespace(
+        reason="out_of_scope",
+        recognized_pieces=("Stellar parallax",),
+        missing_pieces=("blue", "sound"),
+        graph_pivots=("Galaxy distance",),
+        solver_handoff=SimpleNamespace(
+            id=16,
+            name="Uniform-sphere free-fall time",
+        ),
+    )
+    suggestion = SimpleNamespace(
+        equation_id=16,
+        equation_name="Uniform-sphere free-fall time",
+        formula="t = sqrt(3 pi / (32 G rho))",
+        verification_status="partially_verified",
+        known_values={},
+        target_symbols=("t", "rho"),
+        notes=(),
+    )
+    response = SimpleNamespace(
+        abstention_context=context,
+        solver_suggestion=suggestion,
+    )
+    window = object.__new__(gui._AstroSolverWindow)
+    window._fallback_frame = Frame()
+    window._fallback_label = Label()
+    window._fallback_pivots = Frame()
+    window._pivot_buttons = []
+    window._question = Question()
+    window._last_response = response
+    window._root = object()
+    window._tk = FakeTk()
+    window._ttk = FakeTtk()
+    window._solver_button = Button(command=window._open_solver_suggestion)
+    submitted = []
+    window._ask = lambda: submitted.append(window._question.value)
+
+    window._render_abstention(response)
+    window._configure_solver_action(response)
+
+    assert window._fallback_frame.visible
+    assert "missing verified data on blue, sound" in window._fallback_label.text
+    assert "Stellar parallax" in window._fallback_label.text
+    assert window._solver_button.text == (
+        "Calculate Uniform-sphere free-fall time instead"
+    )
+    window._pivot_buttons[0].command()
+    assert submitted == ["Explain Galaxy distance."]
+
+    window._solver_button.command()
+    assert window._tk.dialog.title_text == (
+        "Quantitative solver - Uniform-sphere free-fall time"
+    )
+
+
+def test_gui_formats_handoff_formula_and_variable_definitions():
+    response = SimpleNamespace(
+        fact_lookup_answer=None,
+        qualitative_answer="Source-backed explanation.",
+        solver_suggestion=SimpleNamespace(
+            equation_name="Wien wavelength displacement law",
+            formula="lambda_peak = b_wien / T",
+            variables=(
+                {"symbol": "lambda_peak", "name": "peak wavelength"},
+                {"symbol": "T", "name": "absolute temperature"},
+            ),
+        ),
+    )
+
+    text = gui._AstroSolverWindow._response_text(response)
+
+    assert "This looks like a calculation for the" in text
+    assert "λ_peak = b_wien / T" in text
+    assert (
+        "Where λ_peak is peak wavelength, and T is absolute temperature."
+        in text
+    )
+    assert "score" not in text
+    assert "partially_verified" not in text
+    assert '"variables"' not in text
+    assert format_formula("L = 4*pi*R^2*sigma*T^4") == (
+        "L = 4·π·R²·σ·T⁴"
+    )
+
+
+def test_gui_keeps_equation_assumptions_in_collapsed_details():
+    class Text:
+        content = ""
+        visible = True
+
+        def configure(self, **_kwargs):
+            pass
+
+        def delete(self, _start, _end):
+            self.content = ""
+
+        def insert(self, _index, value):
+            self.content = value
+
+        def grid_remove(self):
+            self.visible = False
+
+        def grid(self):
+            self.visible = True
+
+    class Button:
+        text = ""
+
+        def configure(self, **kwargs):
+            self.text = kwargs.get("text", self.text)
+
+    equation = SimpleNamespace(
+        name="Wien wavelength displacement law",
+        description="A blackbody peak-wavelength relation.",
+        assumptions="The source is an ideal blackbody.",
+        validity_conditions="Temperature is absolute.",
+        sources=(),
+    )
+    response = SimpleNamespace(
+        knowledge=SimpleNamespace(
+            parsed_question=SimpleNamespace(
+                concept_matches=(),
+                equation_matches=(),
+            ),
+            equations=(equation,),
+            concepts=(),
+            objects=(),
+        )
+    )
+    window = object.__new__(gui._AstroSolverWindow)
+    window._reasoning_text = Text()
+    window._related_text = Text()
+    window._details_text = Text()
+    window._reasoning_button = Button()
+    window._related_button = Button()
+    window._details_button = Button()
+    window._database = ":memory:"
+
+    window._populate_reasoning_sections(response)
+
+    assert not window._details_text.visible
+    assert window._details_button.text == "Show Details"
+    assert "Assumptions: The source is an ideal blackbody." in (
+        window._details_text.content
+    )
+    assert "Validity regime: Temperature is absolute." in (
+        window._details_text.content
+    )

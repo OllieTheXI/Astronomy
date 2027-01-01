@@ -1,7 +1,8 @@
 """Offline question workflow without automatic value or equation guessing."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from collections.abc import Mapping, Sequence
+from difflib import SequenceMatcher
 import re
 import sqlite3
 from pathlib import Path
@@ -10,21 +11,36 @@ from typing import Any
 from astrosolver.curation import (
     CurationJournal,
     journal_path_for_connection,
-    synchronize_alias_approvals,
+    synchronize_curation_actions,
 )
 from astrosolver.math_engine.calculator import CalculationResult, calculate
 from astrosolver.math_engine.expression_parser import load_equation_definition
 from astrosolver.math_engine.unit_engine import convert as convert_unit
 from astrosolver.db.object_repository import ObjectRepository
-from astrosolver.parser import EquationMatch, FactLookupIntent, ParsedQuestion
-from astrosolver.ranking import has_content_support
-from astrosolver.retrieval import KnowledgeResult, KnowledgeRetriever
+from astrosolver.parser import (
+    EquationMatch,
+    FactLookupIntent,
+    ParsedQuestion,
+)
+from astrosolver.ranking import (
+    DEFAULT_RANKING_CONFIG,
+    has_content_support,
+    lexical_tokens,
+    normalize_term,
+    rank_documents,
+)
+from astrosolver.retrieval import (
+    EquationRecord,
+    KnowledgeResult,
+    KnowledgeRetriever,
+)
 from astrosolver.source_documents import SourceTextMatch, search_source_text
 
 _QUALITATIVE_PROMPT = re.compile(
     r"\b(?:why|describe|explain|define|"
     r"how\s+(?:does|do|can|is|are)|"
-    r"what\s+(?:\w+\s+)?(?:is|are|causes|happens|makes)|"
+    r"what\s+(?:(?:\w+\s+)?(?:causes|happens|makes)|"
+    r"\w+\s+(?:is|are))|"
     r"compare|contrast|difference|versus|vs\.?)\b"
 )
 _QUALITATIVE_STOP_WORDS = frozenset(
@@ -42,6 +58,21 @@ _QUALITATIVE_STOP_WORDS = frozenset(
 
 
 @dataclass(frozen=True)
+class SolverHandoff:
+    id: int
+    name: str
+
+
+@dataclass(frozen=True)
+class AbstentionContext:
+    reason: str
+    recognized_pieces: tuple[str, ...]
+    missing_pieces: tuple[str, ...]
+    graph_pivots: tuple[str, ...]
+    solver_handoff: SolverHandoff | None
+
+
+@dataclass(frozen=True)
 class ServiceResponse:
     status: str
     knowledge: KnowledgeResult
@@ -51,6 +82,7 @@ class ServiceResponse:
     qualitative_answer: str | None = None
     calculation_context: str | None = None
     solver_suggestion: "SolverSuggestion | None" = None
+    abstention_context: AbstentionContext | None = None
 
 
 @dataclass(frozen=True)
@@ -62,6 +94,10 @@ class SolverSuggestion:
     known_values: dict[str, dict[str, str]]
     target_symbols: tuple[str, ...]
     notes: tuple[str, ...]
+    variables: tuple[dict[str, Any], ...]
+    assumptions: str | None
+    validity_conditions: str | None
+    description: str | None
 
 
 class AstroSolverService:
@@ -85,7 +121,7 @@ class AstroSolverService:
             else None
         )
         if self._journal is not None:
-            synchronize_alias_approvals(connection, self._journal)
+            synchronize_curation_actions(connection, self._journal)
 
     def answer(
         self,
@@ -132,6 +168,53 @@ class AstroSolverService:
             or equation_id is not None
             or target_variable is not None
         )
+        missing_chunks = (
+            ()
+            if explicit_calculation_inputs
+            else _unrecognized_entity_chunks(
+                self._connection,
+                parsed.primary_noun_chunks,
+            )
+        )
+        if fact_intent.is_comparison and not (
+            parsed.intent == "calculate" and explicit_calculation_inputs
+        ):
+            missing_chunks = tuple(
+                dict.fromkeys(
+                    (
+                        *missing_chunks,
+                        *_unrecognized_comparison_chunks(
+                            self._connection,
+                            question,
+                        ),
+                    )
+                )
+            )
+        if missing_chunks:
+            context = build_abstention_context(self._connection, question)
+            chunk_tokens = {
+                token
+                for chunk in missing_chunks
+                for token in lexical_tokens(chunk)
+            }
+            framing_terms = {"exist", "found", "i"}
+            context = replace(
+                context,
+                missing_pieces=(
+                    *(
+                        token
+                        for token in context.missing_pieces
+                        if token not in chunk_tokens
+                        and token not in framing_terms
+                    ),
+                    *missing_chunks,
+                ),
+            )
+            return _make_abstention_response(
+                self._connection,
+                knowledge,
+                context,
+            )
         if fact_intent.is_comparison and not (
             parsed.intent == "calculate" and explicit_calculation_inputs
         ):
@@ -158,13 +241,28 @@ class AstroSolverService:
                 fact_lookup_answer=fact_answer,
             )
         if parsed.intent != "calculate":
+            qualitative_answer = _build_qualitative_answer(
+                knowledge,
+                self._connection,
+            )
+            if (
+                qualitative_answer is not None
+                and qualitative_answer.startswith(
+                    "No source-backed qualitative explanation"
+                )
+            ):
+                context = build_abstention_context(
+                    self._connection, question
+                )
+                return _make_abstention_response(
+                    self._connection,
+                    knowledge,
+                    context,
+                )
             return ServiceResponse(
                 status="knowledge",
                 knowledge=knowledge,
-                qualitative_answer=_build_qualitative_answer(
-                    knowledge,
-                    self._connection,
-                ),
+                qualitative_answer=qualitative_answer,
                 solver_suggestion=_make_solver_suggestion(knowledge),
             )
 
@@ -234,6 +332,8 @@ class AstroSolverService:
 
     @staticmethod
     def _gap_reason(response: ServiceResponse) -> str | None:
+        if response.status == "abstain":
+            return "no cited qualitative evidence was retrieved"
         if (
             response.fact_lookup_answer is not None
             and response.fact_lookup_answer.startswith("No verifiable data")
@@ -281,6 +381,360 @@ class AstroSolverService:
             )
         return parsed.equation_matches[0] if parsed.equation_matches else None
 
+
+def _unrecognized_comparison_chunks(
+    connection: sqlite3.Connection,
+    query: str,
+) -> tuple[str, ...]:
+    chunks = re.split(
+        r"\b(?:to|with|against|and|versus|vs\.?)\b",
+        query,
+        flags=re.IGNORECASE,
+    )
+    if len(chunks) < 2:
+        return ()
+
+    cleaned_chunks = []
+    for chunk in chunks:
+        chunk = re.sub(
+            r"^\s*(?:compare|contrast|difference\s+between|between)\s+",
+            "",
+            chunk,
+            flags=re.IGNORECASE,
+        )
+        chunk = _clean_comparison_chunk(chunk)
+        normalized = normalize_term(chunk)
+        if normalized:
+            cleaned_chunks.append((chunk, normalized))
+    distinct_chunks = {
+        normalized: chunk
+        for chunk, normalized in cleaned_chunks
+    }
+    if len(distinct_chunks) < 2:
+        return ()
+    known_phrases = _known_entity_phrases(connection)
+    return tuple(
+        chunk
+        for normalized, chunk in distinct_chunks.items()
+        if not _entity_chunk_is_known(normalized, known_phrases)
+    )
+
+
+def _clean_comparison_chunk(chunk: str) -> str:
+    chunk = re.sub(
+        r"^\s*(?:(?:a|an|the|these|those|this)\s+)+",
+        "",
+        chunk,
+        flags=re.IGNORECASE,
+    )
+    chunk = re.sub(r"^\s*how\s+heavy\s+", "", chunk, flags=re.IGNORECASE)
+    chunk = re.sub(
+        r"^\s*(?:(?:apparent|absolute|intrinsic|visual|angular|physical)\s+)*"
+        r"(?:distance|mass|luminosity|brightness|temperature|size|radius|"
+        r"period|velocity|age|magnitude|morphology)\s+(?:of|from)\s+",
+        "",
+        chunk,
+        flags=re.IGNORECASE,
+    )
+    return chunk.strip(" \t\n.,?!;:")
+
+
+def _unrecognized_entity_chunks(
+    connection: sqlite3.Connection,
+    chunks: tuple[str, ...],
+) -> tuple[str, ...]:
+    known_phrases = _known_entity_phrases(connection)
+    return tuple(
+        chunk
+        for chunk in chunks
+        if not _entity_chunk_is_known(normalize_term(chunk), known_phrases)
+        and not _generic_star_typo_matches(chunk, known_phrases)
+    )
+
+
+def _known_entity_phrases(connection: sqlite3.Connection) -> set[str]:
+    return {
+        normalize_term(row[0])
+        for row in connection.execute(
+            """
+            SELECT name FROM concepts
+            UNION
+            SELECT term FROM synonyms
+            UNION
+            SELECT primary_name FROM astronomical_objects
+            UNION
+            SELECT alias FROM object_aliases
+            UNION
+            SELECT name FROM equations
+            UNION
+            SELECT name FROM variables
+            """
+        )
+        if row[0]
+    }
+
+
+def _entity_chunk_is_known(
+    normalized_chunk: str,
+    known_phrases: set[str],
+) -> bool:
+    return normalized_chunk in known_phrases
+
+
+def _generic_star_typo_matches(
+    chunk: str,
+    known_phrases: set[str],
+) -> bool:
+    """Allow a close single-token spelling error before the generic star noun."""
+    head = re.sub(r"\s+stars?$", "", normalize_term(chunk))
+    if len(head.split()) != 1 or len(head) < 4:
+        return False
+    known_words = {
+        word
+        for phrase in known_phrases
+        for word in phrase.split()
+        if len(word) >= 4
+    }
+    return any(
+        SequenceMatcher(None, head, word).ratio() >= 0.82
+        for word in known_words
+    )
+
+
+def _make_abstention_response(
+    connection: sqlite3.Connection,
+    knowledge: KnowledgeResult,
+    context: AbstentionContext,
+) -> ServiceResponse:
+    solver_suggestion = None
+    if context.solver_handoff is not None:
+        equation = _load_equation_record(connection, context.solver_handoff.id)
+        solver_suggestion = _make_solver_suggestion(
+            knowledge,
+            equation=equation,
+        )
+    return ServiceResponse(
+        status="abstain",
+        knowledge=knowledge,
+        qualitative_answer=_format_abstention_message(context),
+        solver_suggestion=solver_suggestion,
+        abstention_context=context,
+    )
+
+
+def build_abstention_context(
+    connection: sqlite3.Connection,
+    query: str,
+) -> AbstentionContext:
+    """Build deterministic partial-match, graph, and equation pivots."""
+    concept_rows = connection.execute(
+        """
+        SELECT concepts.concept_id, concepts.name, synonyms.term
+        FROM concepts
+        LEFT JOIN synonyms ON synonyms.concept_id = concepts.concept_id
+        ORDER BY concepts.concept_id, synonyms.term
+        """
+    ).fetchall()
+    names: dict[int, str] = {}
+    documents: dict[int, list[str]] = {}
+    for concept_id, name, alias in concept_rows:
+        names[concept_id] = name
+        terms = documents.setdefault(concept_id, [])
+        for term in (name, alias):
+            if term and term not in terms:
+                terms.append(term)
+
+    scores = rank_documents(query, documents)
+    ranked_concepts = sorted(
+        (
+            (score, names[concept_id], concept_id, matched_terms)
+            for concept_id, (score, matched_terms) in scores.items()
+            if matched_terms
+        ),
+        key=lambda item: (-item[0], item[1].casefold(), item[2]),
+    )
+    recognized = ranked_concepts[:5]
+    recognized_ids = {concept_id for _, _, concept_id, _ in recognized}
+    matched_query_terms = {
+        term.split("~", 1)[0]
+        for _, _, _, matched_terms in ranked_concepts
+        for term in matched_terms
+    }
+    missing = tuple(
+        dict.fromkeys(
+            token
+            for token in lexical_tokens(query)
+            if (
+                token not in matched_query_terms
+                and token not in _QUALITATIVE_STOP_WORDS
+            )
+        )
+    )
+
+    pivots: tuple[str, ...] = ()
+    if recognized_ids:
+        placeholders = ",".join("?" for _ in recognized_ids)
+        pivot_rows = connection.execute(
+            f"""
+            WITH adjacent(concept_id) AS (
+                SELECT related_concept_id
+                FROM concept_relationships
+                WHERE concept_id IN ({placeholders})
+                UNION
+                SELECT concept_id
+                FROM concept_relationships
+                WHERE related_concept_id IN ({placeholders})
+            )
+            SELECT neighbor.concept_id, neighbor.name
+            FROM adjacent
+            JOIN concepts AS neighbor
+              ON neighbor.concept_id = adjacent.concept_id
+            WHERE neighbor.concept_id NOT IN ({placeholders})
+            ORDER BY neighbor.name COLLATE NOCASE, neighbor.concept_id
+            LIMIT 5
+            """,
+            (
+                *sorted(recognized_ids),
+                *sorted(recognized_ids),
+                *sorted(recognized_ids),
+            ),
+        ).fetchall()
+        pivots = tuple(name for _concept_id, name in pivot_rows)
+
+    return AbstentionContext(
+        reason="out_of_scope",
+        recognized_pieces=tuple(name for _, name, _, _ in recognized),
+        missing_pieces=missing,
+        graph_pivots=pivots,
+        solver_handoff=_match_quantitative_solver(connection, query),
+    )
+
+
+def _format_abstention_message(context: AbstentionContext) -> str:
+    missing = ", ".join(context.missing_pieces) or "the requested details"
+    recognized = ", ".join(context.recognized_pieces) or "no matching concepts"
+    return (
+        f"I am missing verified data on {missing}, but I do have information "
+        f"on {recognized}."
+    )
+
+
+def _match_quantitative_solver(
+    connection: sqlite3.Connection,
+    query: str,
+) -> SolverHandoff | None:
+    equation_rows = connection.execute(
+        """
+        SELECT equation_id, name, description, assumptions,
+               validity_conditions
+        FROM equations
+        ORDER BY equation_id
+        """
+    ).fetchall()
+    documents: dict[int, list[str]] = {}
+    names: dict[int, str] = {}
+    for equation_id, name, description, assumptions, validity in equation_rows:
+        names[equation_id] = name
+        documents[equation_id] = [
+            text for text in (name, description, assumptions, validity) if text
+        ]
+    for equation_id, symbol, name, description in connection.execute(
+        """
+        SELECT equation_id, symbol, name, description
+        FROM variables
+        ORDER BY equation_id, variable_id
+        """
+    ):
+        documents[equation_id].extend(
+            text for text in (symbol, name, description) if text
+        )
+
+    if not documents:
+        return None
+    conservative_config = replace(
+        DEFAULT_RANKING_CONFIG,
+        minimum_score=6.0,
+    )
+    scores = rank_documents(
+        query,
+        documents,
+        config=conservative_config,
+    )
+    name_scores = rank_documents(
+        query,
+        {equation_id: (name,) for equation_id, name in names.items()},
+    )
+    candidates = []
+    for equation_id, (score, matched_terms) in scores.items():
+        name_match = name_scores.get(equation_id)
+        distinct_terms = {
+            term.split("~", 1)[0] for term in matched_terms
+        }
+        if (
+            name_match is None
+            or len(distinct_terms) < 2
+            or len(
+                {
+                    term.split("~", 1)[0]
+                    for term in name_match[1]
+                }
+            ) < 2
+        ):
+            continue
+        candidates.append((score, equation_id))
+    candidates.sort(key=lambda item: (-item[0], item[1]))
+    if not candidates or (
+        len(candidates) > 1 and candidates[0][0] == candidates[1][0]
+    ):
+        return None
+    return SolverHandoff(candidates[0][1], names[candidates[0][1]])
+
+
+def _load_equation_record(
+    connection: sqlite3.Connection,
+    equation_id: int,
+) -> EquationRecord:
+    row = connection.execute(
+        """
+        SELECT name, formula, expression, assumptions, validity_conditions,
+               verification_status, description
+        FROM equations
+        WHERE equation_id = ?
+        """,
+        (equation_id,),
+    ).fetchone()
+    if row is None:
+        raise LookupError(f"equation {equation_id} was not found")
+    variables = tuple(
+        {
+            "symbol": symbol,
+            "name": name,
+            "description": description,
+            "unit": unit,
+            "can_be_unknown": bool(can_be_unknown),
+        }
+        for symbol, name, description, unit, can_be_unknown in connection.execute(
+            """
+            SELECT symbol, name, description, unit, can_be_unknown
+            FROM variables
+            WHERE equation_id = ?
+            ORDER BY variable_id
+            """,
+            (equation_id,),
+        )
+    )
+    return EquationRecord(
+        equation_id=equation_id,
+        name=row[0],
+        formula=row[1],
+        expression=row[2],
+        assumptions=row[3],
+        validity_conditions=row[4],
+        verification_status=row[5],
+        variables=variables,
+        sources=(),
+        description=row[6],
+    )
 
 def _build_qualitative_answer(
     knowledge: KnowledgeResult,
@@ -385,7 +839,6 @@ def _build_qualitative_answer(
         if statements and citations:
             direct_sections.append(
                 f"{concept.name}: {' '.join(statements)}\n"
-                f"Verification: {concept.verification_status}. "
                 f"Sources: {citations}"
             )
         for relationship in concept.relationships:
@@ -463,7 +916,6 @@ def _build_qualitative_answer(
             if statements and concept_citations:
                 direct_sections.append(
                     f"{concept.name}: {' '.join(statements)}\n"
-                    f"Verification: {concept.verification_status}. "
                     f"Sources: {concept_citations}"
                 )
         for relationship in astronomical_object.relationships:
@@ -487,11 +939,7 @@ def _build_qualitative_answer(
         details = tuple(
             dict.fromkeys(
                 text.strip()
-                for text in (
-                    equation.description,
-                    equation.assumptions,
-                    equation.validity_conditions,
-                )
+                for text in (equation.description,)
                 if text and text.strip()
             )
         )
@@ -505,7 +953,6 @@ def _build_qualitative_answer(
         if details and citations:
             direct_sections.append(
                 f"{equation.name}: {' '.join(details)}\n"
-                f"Verification: {equation.verification_status}. "
                 f"Sources: {citations}"
             )
 
@@ -526,7 +973,7 @@ def _build_qualitative_answer(
         )
         direct_sections.append(
             f"Human-approved claim for {claim.subject}: {claim.text}\n"
-            f"Verification: {claim.verification_status}. Source: {citation}"
+            f"Source: {citation}"
         )
 
     for inference in knowledge.derived_inferences:
@@ -591,23 +1038,25 @@ def _build_qualitative_answer(
 
 def _make_solver_suggestion(
     knowledge: KnowledgeResult,
+    *,
+    equation: EquationRecord | None = None,
 ) -> SolverSuggestion | None:
-    matches = knowledge.parsed_question.equation_matches
-    if not matches or (
-        len(matches) > 1 and matches[0].score == matches[1].score
-    ):
-        return None
-    equation_match = matches[0]
-    equation = next(
-        (
-            candidate
-            for candidate in knowledge.equations
-            if candidate.equation_id == equation_match.equation_id
-        ),
-        None,
-    )
     if equation is None:
-        return None
+        matches = knowledge.parsed_question.equation_matches
+        if not matches or (
+            len(matches) > 1 and matches[0].score == matches[1].score
+        ):
+            return None
+        equation = next(
+            (
+                candidate
+                for candidate in knowledge.equations
+                if candidate.equation_id == matches[0].equation_id
+            ),
+            None,
+        )
+        if equation is None:
+            return None
 
     variables = {
         str(variable["symbol"]): variable
@@ -684,6 +1133,10 @@ def _make_solver_suggestion(
         known_values=known_values,
         target_symbols=targets,
         notes=tuple(notes),
+        variables=equation.variables,
+        assumptions=equation.assumptions,
+        validity_conditions=equation.validity_conditions,
+        description=equation.description,
     )
 
 

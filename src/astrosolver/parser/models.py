@@ -89,6 +89,7 @@ class ParsedQuestion:
         default_factory=lambda: FactLookupIntent([], "generic", False)
     )
     intent_labels: tuple[IntentLabel, ...] = ()
+    primary_noun_chunks: tuple[str, ...] = ()
 
     @property
     def object_names(self) -> list[str]:
